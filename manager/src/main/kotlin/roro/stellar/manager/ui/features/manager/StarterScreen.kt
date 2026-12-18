@@ -117,10 +117,12 @@ internal fun StarterScreen(
     val horizontalPadding = if (isLandscape) 48.dp else AppSpacing.screenHorizontalPadding
 
     val hasLocalNetworkPermission by viewModel.hasLocalNetworkPermission.collectAsState()
+    val requestLocalNetworkPermission by viewModel.localNetworkPermissionRequest.collectAsState()
 
     // Android 17 (API 37) blocks local network access - and therefore all mDNS
     // discovery used for wireless ADB - until ACCESS_LOCAL_NETWORK is granted.
-    // Request it once up front so the retry loops below have a chance to work.
+    // Only ask when mDNS discovery is actually needed; a fixed ADB port
+    // (127.0.0.1:1988 on this device) works without the permission.
     val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -134,8 +136,9 @@ internal fun StarterScreen(
         }
     }
 
-    LaunchedEffect(isRoot) {
-        if (viewModel.shouldRequestLocalNetworkPermission()) {
+    LaunchedEffect(requestLocalNetworkPermission) {
+        if (requestLocalNetworkPermission) {
+            viewModel.onLocalNetworkPermissionRequestHandled()
             localNetworkPermissionLauncher.launch(LocalNetwork.PERMISSION)
         }
     }
@@ -332,7 +335,13 @@ private fun StepActionContent(
 
         // Android 17 needs the local network grant before any mDNS discovery can
         // succeed, so offer a way back if the user dismissed or denied it.
-        if (!hasLocalNetworkPermission && !viewModel.isRootMode()) {
+        // 只在「端口检测」或「配对」步骤里显示：本机固定端口启动成功时
+        // 完全不需要该权限，不应在任何步骤都显示权限提示。
+        val detectPortTitle = stringResource(R.string.detect_adb_port)
+        val pairingTitle = stringResource(R.string.wireless_debugging_pairing)
+        val showLocalNetworkAction = !hasLocalNetworkPermission && !viewModel.isRootMode() &&
+            (step.title == detectPortTitle || step.title == pairingTitle)
+        if (showLocalNetworkAction) {
             Text(
                 text = stringResource(R.string.need_local_network_permission),
                 style = MaterialTheme.typography.bodySmall,
@@ -969,6 +978,18 @@ internal class StarterViewModel(
     private val _hasLocalNetworkPermission = MutableStateFlow(LocalNetwork.hasAccess(context))
     val hasLocalNetworkPermission: StateFlow<Boolean> = _hasLocalNetworkPermission.asStateFlow()
 
+    /**
+     * 仅在确实需要 mDNS 发现、且尚未向系统请求过权限时置为 true，
+     * 由界面层弹出一次 ACCESS_LOCAL_NETWORK 授权框。
+     */
+    private val _localNetworkPermissionRequest = MutableStateFlow(false)
+    val localNetworkPermissionRequest: StateFlow<Boolean> =
+        _localNetworkPermissionRequest.asStateFlow()
+
+    fun onLocalNetworkPermissionRequestHandled() {
+        _localNetworkPermissionRequest.value = false
+    }
+
     private val _outputLines = MutableStateFlow<List<String>>(emptyList())
     val outputLines: StateFlow<List<String>> = _outputLines.asStateFlow()
 
@@ -985,28 +1006,13 @@ internal class StarterViewModel(
 
     init {
         initializeSteps()
-        if (needsLocalNetworkPermission() && !StellarSettings.wasLocalNetworkPermissionRequested()) {
-            // Ask before touching mDNS so the user sees one clear prompt
-            // instead of a discovery loop that can never succeed.
-            waitingForLocalNetwork = true
-        } else {
-            startProcess()
-        }
+        // 先尝试固定的本机 ADB 端口（本机 service.adb.tcp.port / 用户端口 /
+        // 上次成功端口）。这些走 127.0.0.1，不需要 ACCESS_LOCAL_NETWORK，
+        // 也不应该因为权限未授予而阻止启动。
+        startProcess()
     }
 
     fun needsLocalNetworkPermission(): Boolean = !isRoot && !LocalNetwork.hasAccess(context)
-
-    /**
-     * 只在从未请求过本地网络权限时自动弹一次系统授权框。
-     * 之后即使用户拒绝，也只在界面上显示「授予权限」按钮，不再自动弹窗。
-     */
-    fun shouldRequestLocalNetworkPermission(): Boolean {
-        if (!needsLocalNetworkPermission() || StellarSettings.wasLocalNetworkPermissionRequested()) {
-            return false
-        }
-        StellarSettings.markLocalNetworkPermissionRequested()
-        return true
-    }
 
     fun isRootMode(): Boolean = isRoot
 
@@ -1032,7 +1038,7 @@ internal class StarterViewModel(
         viewModelScope.launch {
             val message = context.getString(R.string.need_local_network_permission)
             updateStep(0, StepStatus.WARNING, message, needsUserAction = true)
-            _errorMessage.value = message
+            _errorMessage.value = null
         }
     }
 
@@ -1289,6 +1295,17 @@ internal class StarterViewModel(
             }
 
             if (atLeast30) {
+                // 无线调试的 mDNS 发现依赖 WLAN；Wi-Fi 未连接时既搜不到服务，
+                // 也不应为此弹出 Android 17 的本地网络权限框（固定端口不受影响）。
+                if (!isWifiConnected()) {
+                    Log.i(AppConstants.TAG, "Wi-Fi 未连接，跳过 mDNS 端口发现")
+                    launch(Dispatchers.Main) {
+                        updateStep(0, StepStatus.WARNING, context.getString(R.string.no_port_detected))
+                        showEnableWirelessAdbStep()
+                    }
+                    return@launch
+                }
+
                 // 上次端口都失效时，如已获得 WRITE_SECURE_SETTINGS，直接自动开启
                 // 无线调试，再交给 mDNS 找到新端口；无需用户手动去设置页。
                 if (ensureWirelessDebuggingEnabled()) {
@@ -1371,6 +1388,12 @@ internal class StarterViewModel(
                         context.getString(R.string.need_local_network_permission),
                         needsUserAction = true
                     )
+                    // Android 17 首次真正需要 mDNS 时才自动申请一次权限；
+                    // 本机固定端口可达时根本走不到这里，因此不会再反复弹窗。
+                    if (!StellarSettings.wasLocalNetworkPermissionRequested()) {
+                        StellarSettings.markLocalNetworkPermissionRequested()
+                        _localNetworkPermissionRequest.value = true
+                    }
                 }
             }
         ).apply { start() }
