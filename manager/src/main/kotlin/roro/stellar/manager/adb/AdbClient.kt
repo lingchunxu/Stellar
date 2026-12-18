@@ -26,7 +26,9 @@ import javax.net.ssl.SSLSocket
 
 private const val TAG = "AdbClient"
 private const val CONNECT_TIMEOUT_MILLIS = 3_000
-private const val AUTH_TIMEOUT_MILLIS = 5_000
+// First connection doesn't have an authorized key yet: give the user enough
+// time to tap "Always allow" on the system debugging authorization dialog.
+private const val AUTH_TIMEOUT_MILLIS = 20_000
 
 class AdbClient(private val host: String, private val port: Int, private val key: AdbKey) : Closeable {
 
@@ -240,4 +242,3 @@ class AdbClient(private val host: String, private val port: Int, private val key
         }
     }
 }
-

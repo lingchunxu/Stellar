@@ -37,7 +37,9 @@ import roro.stellar.Stellar
 import roro.stellar.manager.AppConstants
 import roro.stellar.manager.R
 import roro.stellar.manager.StellarSettings
+import roro.stellar.manager.adb.AdbAuthRequiredException
 import roro.stellar.manager.adb.AdbMdns
+import roro.stellar.manager.adb.AdbWirelessHelper
 import roro.stellar.manager.startup.notification.BootStartNotifications
 import roro.stellar.manager.util.EnvironmentUtils
 import java.util.concurrent.TimeoutException
@@ -113,11 +115,34 @@ class AdbStartWorker(
                 return Result.success()
             }
 
-            val cr = applicationContext.contentResolver
-            Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 1)
-            Settings.Global.putLong(cr, "adb_allowed_connection_time", 0L)
+            // 没有成功配对/连接过时不自动尝试：无线 ADB 的 TLS 握手会触发系统
+            // 「允许无线调试」授权框，后台反复重试就会变成连续弹窗。
+            if (!StellarSettings.isWirelessTrusted() && StellarSettings.isWirelessAuthFailed()) {
+                Log.i(TAG, "无线调试尚未配对，跳过自动连接")
+                BootStartNotifications.showNotification(
+                    applicationContext,
+                    applicationContext.getString(R.string.need_pairing_to_connect)
+                )
+                return Result.failure()
+            }
 
-            val port = EnvironmentUtils.getAdbTcpPort().takeIf { it > 0 } ?: waitForAdbPort(cr)
+            val cr = applicationContext.contentResolver
+            if (Settings.Global.getInt(cr, Settings.Global.ADB_ENABLED, 0) != 1) {
+                Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 1)
+            }
+            if (Settings.Global.getLong(cr, "adb_allowed_connection_time", 0L) != 0L) {
+                Settings.Global.putLong(cr, "adb_allowed_connection_time", 0L)
+            }
+
+            // 先复用上次成功连接的端口（端口没变就完全不需要 mDNS），
+            // 端口失效后再回退到系统属性端口和 mDNS 发现。
+            val wirelessHelper = AdbWirelessHelper()
+            val savedEndpoint = StellarSettings.getWirelessEndpoint()
+                ?.takeIf { (host, savedPort) -> wirelessHelper.isPortReachable(host, savedPort) }
+            val systemPort = EnvironmentUtils.getAdbTcpPort()
+                .takeIf { it in 1..65535 && wirelessHelper.isPortReachable("127.0.0.1", it) }
+            val host = savedEndpoint?.first ?: "127.0.0.1"
+            val port = savedEndpoint?.second ?: systemPort ?: waitForAdbPort(cr)
 
             setForeground(createForegroundInfo(
                 applicationContext.getString(
@@ -141,7 +166,17 @@ class AdbStartWorker(
                     )
                 }
 
-                val prepared = AdbStarter.prepareTcpip("127.0.0.1", port, targetPort)
+                val prepared = try {
+                    AdbStarter.prepareTcpip(host, port, targetPort)
+                } catch (e: AdbAuthRequiredException) {
+                    Log.w(TAG, "无线调试密钥失效，停止自动重试以避免重复弹窗", e)
+                    StellarSettings.markWirelessAuthFailed()
+                    BootStartNotifications.showNotification(
+                        applicationContext,
+                        applicationContext.getString(R.string.need_pairing_to_connect)
+                    )
+                    return Result.failure()
+                }
                 if (!prepared) {
                     Log.w(TAG, "ADB TCP/IP prepare failed")
                     return retryWithNotification(
@@ -154,7 +189,17 @@ class AdbStartWorker(
                 return Result.success()
             }
 
-            val started = AdbStarter.startAdb("127.0.0.1", port)
+            val started = try {
+                AdbStarter.startAdb(host, port)
+            } catch (e: AdbAuthRequiredException) {
+                Log.w(TAG, "无线调试密钥失效，停止自动重试以避免重复弹窗", e)
+                StellarSettings.markWirelessAuthFailed()
+                BootStartNotifications.showNotification(
+                    applicationContext,
+                    applicationContext.getString(R.string.need_pairing_to_connect)
+                )
+                return Result.failure()
+            }
             if (!started) {
                 Log.w(TAG, "ADB 连接失败")
                 return retryWithNotification(
@@ -209,9 +254,18 @@ class AdbStartWorker(
                 is TimeoutException -> retryWithNotification(
                     applicationContext.getString(R.string.boot_start_port_not_found)
                 )
-                is SecurityException -> retryWithNotification(
-                    applicationContext.getString(R.string.boot_start_connect_failed)
-                )
+                is SecurityException -> {
+                    val messageRes = if (e.message?.contains("本地网络权限") == true) {
+                        R.string.need_local_network_permission
+                    } else {
+                        R.string.need_pairing_to_connect
+                    }
+                    BootStartNotifications.showNotification(
+                        applicationContext,
+                        applicationContext.getString(messageRes)
+                    )
+                    Result.failure()
+                }
                 else -> retryWithNotification(
                     applicationContext.getString(R.string.boot_start_connect_failed)
                 )
@@ -233,7 +287,12 @@ class AdbStartWorker(
         val adbMdns = AdbMdns(
             context = applicationContext,
             serviceType = AdbMdns.TLS_CONNECT,
-            observer = observer
+            observer = observer,
+            onPermissionRequired = {
+                // 缺少 ACCESS_LOCAL_NETWORK 时 mDNS 永远不会返回结果，
+                // 直接结束等待，避免 WorkManager 无意义地反复重试。
+                close(SecurityException("缺少本地网络权限"))
+            }
         )
 
         var awaitingAuth = false
@@ -288,7 +347,9 @@ class AdbStartWorker(
             }
         }
 
-        Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
+        if (Settings.Global.getInt(cr, "adb_wifi_enabled", 0) != 1) {
+            Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
+        }
         cr.registerContentObserver(Settings.Global.getUriFor("adb_wifi_enabled"), false, adbWifiObserver)
         startDiscoveryWithTimeout()
 

@@ -293,12 +293,14 @@ class AdbMdns(
         const val TLS_CONNECT = "_adb-tls-connect._tcp"
         const val TLS_PAIRING = "_adb-tls-pairing._tcp"
         const val TAG = "AdbMdns"
-        const val CHECK_INTERVAL_MILLIS = 500L
-        const val INITIAL_DELAY_MILLIS = 2000L
-        const val RESTART_DELAY_MILLIS = 100L
-        const val RETRY_DELAY_MILLIS = 100L
+        // NsdManager needs a few seconds to deliver a result. Restarting the
+        // discovery every 500 ms (the old behaviour) cancelled discovery before
+        // a service could be resolved and multiplied permission/refresh retries.
+        const val CHECK_INTERVAL_MILLIS = 3000L
+        const val INITIAL_DELAY_MILLIS = 3000L
+        const val RESTART_DELAY_MILLIS = 200L
+        const val RETRY_DELAY_MILLIS = 500L
         const val MAX_START_RETRY = 10
-        const val MAX_REFRESH_COUNT = 100
+        const val MAX_REFRESH_COUNT = 15
     }
 }
-

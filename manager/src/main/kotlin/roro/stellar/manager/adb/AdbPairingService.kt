@@ -278,6 +278,8 @@ class AdbPairingService : Service() {
     private fun handleResult(success: Boolean) {
         retryHandler.post {
             if (success) {
+                // 配对成功后设备已永久保存我们的公钥，后续连接无需再次配对/授权。
+                StellarSettings.setWirelessTrusted(true)
                 Log.i(tag, "配对成功，开始搜索连接服务")
                 stopSearch()
 
@@ -366,6 +368,7 @@ class AdbPairingService : Service() {
     private fun onConnectServiceFound(port: Int) {
         retryHandler.post {
             Log.i(tag, "找到连接服务端口: $port")
+            StellarSettings.setWirelessEndpoint("127.0.0.1", port)
 
             val preferences = StellarSettings.getPreferences()
             val tcpipPortEnabled = preferences.getBoolean(StellarSettings.TCPIP_PORT_ENABLED, true)
@@ -597,4 +600,3 @@ class AdbPairingService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 }
-

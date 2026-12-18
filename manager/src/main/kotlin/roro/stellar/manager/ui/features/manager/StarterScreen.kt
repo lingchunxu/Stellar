@@ -71,8 +71,6 @@ import roro.stellar.manager.ui.navigation.components.FixedTopAppBar
 import roro.stellar.manager.ui.theme.AppShape
 import roro.stellar.manager.ui.theme.AppSpacing
 import roro.stellar.manager.util.EnvironmentUtils
-import java.io.EOFException
-import java.net.ConnectException
 import java.net.SocketTimeoutException
 import javax.net.ssl.SSLException
 import kotlin.time.Duration.Companion.milliseconds
@@ -137,7 +135,7 @@ internal fun StarterScreen(
     }
 
     LaunchedEffect(isRoot) {
-        if (viewModel.needsLocalNetworkPermission()) {
+        if (viewModel.shouldRequestLocalNetworkPermission()) {
             localNetworkPermissionLauncher.launch(LocalNetwork.PERMISSION)
         }
     }
@@ -213,7 +211,9 @@ internal fun StarterScreen(
                             icon = step.icon,
                             status = step.status,
                             description = step.description,
-                            action = if (step.needsUserAction && step.status == StepStatus.RUNNING) {
+                            action = if (step.needsUserAction &&
+                                (step.status == StepStatus.RUNNING || step.status == StepStatus.WARNING)
+                            ) {
                                 { StepActionContent(step, viewModel, context) }
                             } else null
                         )
@@ -974,6 +974,7 @@ internal class StarterViewModel(
 
     private val adbWirelessHelper = AdbWirelessHelper()
     private var adbMdns: AdbMdns? = null
+    private var detectedHost: String = host ?: "127.0.0.1"
     private var detectedPort: Int = 0
 
     private enum class PairingPhase { NONE, ENABLE_WIRELESS, PAIRING }
@@ -984,7 +985,7 @@ internal class StarterViewModel(
 
     init {
         initializeSteps()
-        if (needsLocalNetworkPermission()) {
+        if (needsLocalNetworkPermission() && !StellarSettings.wasLocalNetworkPermissionRequested()) {
             // Ask before touching mDNS so the user sees one clear prompt
             // instead of a discovery loop that can never succeed.
             waitingForLocalNetwork = true
@@ -995,6 +996,18 @@ internal class StarterViewModel(
 
     fun needsLocalNetworkPermission(): Boolean = !isRoot && !LocalNetwork.hasAccess(context)
 
+    /**
+     * 只在从未请求过本地网络权限时自动弹一次系统授权框。
+     * 之后即使用户拒绝，也只在界面上显示「授予权限」按钮，不再自动弹窗。
+     */
+    fun shouldRequestLocalNetworkPermission(): Boolean {
+        if (!needsLocalNetworkPermission() || StellarSettings.wasLocalNetworkPermissionRequested()) {
+            return false
+        }
+        StellarSettings.markLocalNetworkPermissionRequested()
+        return true
+    }
+
     fun isRootMode(): Boolean = isRoot
 
     fun setLocalNetworkPermission(granted: Boolean) {
@@ -1002,7 +1015,14 @@ internal class StarterViewModel(
         if (granted) {
             if (waitingForLocalNetwork) {
                 waitingForLocalNetwork = false
+                _errorMessage.value = null
+                _outputLines.value = emptyList()
+                _isCompleted.value = false
+                initializeSteps()
                 startProcess()
+            } else if (pairingPhase == PairingPhase.PAIRING) {
+                // 配对服务同样依赖 mDNS；授权完成后立即开始搜索配对端口。
+                if (atLeast30) startPairingService()
             }
             return
         }
@@ -1011,7 +1031,7 @@ internal class StarterViewModel(
         waitingForLocalNetwork = false
         viewModelScope.launch {
             val message = context.getString(R.string.need_local_network_permission)
-            updateStep(0, StepStatus.ERROR, message, needsUserAction = true)
+            updateStep(0, StepStatus.WARNING, message, needsUserAction = true)
             _errorMessage.value = message
         }
     }
@@ -1105,9 +1125,16 @@ internal class StarterViewModel(
 
             try {
                 val cr = context.contentResolver
-                Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 1)
-                Settings.Global.putLong(cr, "adb_allowed_connection_time", 0L)
-                Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
+                if (Settings.Global.getInt(cr, Settings.Global.ADB_ENABLED, 0) != 1) {
+                    Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 1)
+                }
+                if (Settings.Global.getLong(cr, "adb_allowed_connection_time", 0L) != 0L) {
+                    Settings.Global.putLong(cr, "adb_allowed_connection_time", 0L)
+                }
+                // 已开启时不要重复写入，避免 adbd 重启换端口。
+                if (Settings.Global.getInt(cr, "adb_wifi_enabled", 0) != 1) {
+                    Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
+                }
 
                 launch(Dispatchers.Main) {
                     updateStep(stepIndex, StepStatus.COMPLETED, context.getString(R.string.already_enabled_continue))
@@ -1221,40 +1248,55 @@ internal class StarterViewModel(
             val preferences = StellarSettings.getPreferences()
             val tcpipPortEnabled = preferences.getBoolean(StellarSettings.TCPIP_PORT_ENABLED, true)
             val customPort = preferences.getString(StellarSettings.TCPIP_PORT, "")?.toIntOrNull()
-            val hasValidCustomPort = tcpipPortEnabled && customPort != null && customPort in 1..65535
             val systemPort = EnvironmentUtils.getAdbTcpPort()
+            val targetHost = host ?: "127.0.0.1"
+            val trusted = StellarSettings.isWirelessTrusted()
 
-            if (hasValidCustomPort) {
-                val canConnect = adbWirelessHelper.hasAdbPermission(host ?: "127.0.0.1", customPort)
-                if (canConnect) {
-                    detectedPort = customPort
-                    launch(Dispatchers.Main) {
-                        updateStep(0, StepStatus.COMPLETED, context.getString(R.string.port_available, customPort))
-                        updateStep(1, StepStatus.COMPLETED, context.getString(R.string.already_paired))
-                        delay(300.milliseconds)
-                        startAdbSteps()
-                    }
-                    return@launch
+            // 只做普通 TCP 连通性探测。不要用 hasAdbPermission() 做试探握手：
+            // 它会在每个未授权的候选端口上触发一次系统「允许无线调试」弹窗。
+            val candidates = LinkedHashSet<Pair<String, Int>>().apply {
+                StellarSettings.getWirelessEndpoint()?.let { (savedHost, savedPort) ->
+                    if (savedPort in 1..65535) add(savedHost to savedPort)
+                }
+                if (tcpipPortEnabled) {
+                    customPort?.takeIf { it in 1..65535 }?.let { add(targetHost to it) }
+                }
+                if (systemPort in 1..65535) {
+                    add(targetHost to systemPort)
                 }
             }
 
-            if (systemPort in 1..65535) {
-                val canConnect = adbWirelessHelper.hasAdbPermission(host ?: "127.0.0.1", systemPort)
-                if (canConnect) {
-                    detectedPort = systemPort
-                    launch(Dispatchers.Main) {
-                        updateStep(0, StepStatus.COMPLETED, context.getString(R.string.port_available, systemPort))
+            val detected = candidates.firstOrNull { (candidateHost, candidatePort) ->
+                adbWirelessHelper.isPortReachable(candidateHost, candidatePort)
+            }
+            if (detected != null) {
+                detectedHost = detected.first
+                detectedPort = detected.second
+                launch(Dispatchers.Main) {
+                    updateStep(0, StepStatus.COMPLETED, context.getString(R.string.port_available, detected.second))
+                    if (trusted) {
                         updateStep(1, StepStatus.COMPLETED, context.getString(R.string.already_paired))
-                        delay(300.milliseconds)
-                        startAdbSteps()
+                    } else {
+                        // 尚未记录配对状态时，直接用现有密钥尝试连接一次：
+                        // 已授权过就静默成功；未授权时系统只会弹一次授权框，
+                        // 失败后再进入配对流程。
+                        updateStep(1, StepStatus.RUNNING, context.getString(R.string.waiting_connect))
                     }
-                    return@launch
+                    delay(300.milliseconds)
+                    startAdbSteps()
                 }
+                return@launch
             }
 
             if (atLeast30) {
+                // 上次端口都失效时，如已获得 WRITE_SECURE_SETTINGS，直接自动开启
+                // 无线调试，再交给 mDNS 找到新端口；无需用户手动去设置页。
+                if (ensureWirelessDebuggingEnabled()) {
+                    Log.i(AppConstants.TAG, "检测到无线调试关闭，已自动开启")
+                    delay(1500.milliseconds)
+                }
                 launch(Dispatchers.Main) {
-                    startMdnsDetection(hasValidCustomPort, customPort ?: -1)
+                    startMdnsDetection()
                 }
             } else {
                 launch(Dispatchers.Main) {
@@ -1265,9 +1307,22 @@ internal class StarterViewModel(
         }
     }
 
+    private fun ensureWirelessDebuggingEnabled(): Boolean {
+        if (!canWriteSecureSettings || !isWifiConnected()) return false
+        val cr = context.contentResolver
+        if (Settings.Global.getInt(cr, "adb_wifi_enabled", 0) == 1) return false
+        return try {
+            Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
+            true
+        } catch (e: Throwable) {
+            Log.w(AppConstants.TAG, "自动开启无线调试失败", e)
+            false
+        }
+    }
+
     @SuppressLint("StringFormatInvalid")
     @RequiresApi(Build.VERSION_CODES.R)
-    private fun startMdnsDetection(hasValidCustomPort: Boolean, customPort: Int) {
+    private fun startMdnsDetection() {
         var handled = false
         val portObserver = Observer<Int> { discoveredPort ->
             if (discoveredPort in 1..65535 && !handled) {
@@ -1275,23 +1330,19 @@ internal class StarterViewModel(
                 adbMdns?.stop()
                 adbMdns = null
 
-                viewModelScope.launch(Dispatchers.IO) {
-                    val canConnect = adbWirelessHelper.hasAdbPermission(host ?: "127.0.0.1", discoveredPort)
-                    launch(Dispatchers.Main) {
-                        updateStep(0, StepStatus.COMPLETED, context.getString(R.string.port_available, discoveredPort))
+                viewModelScope.launch(Dispatchers.Main) {
+                    val trusted = StellarSettings.isWirelessTrusted()
+                    detectedHost = host ?: "127.0.0.1"
+                    detectedPort = discoveredPort
+                    updateStep(0, StepStatus.COMPLETED, context.getString(R.string.port_available, discoveredPort))
 
-                        if (canConnect) {
-                            detectedPort = discoveredPort
-                            updateStep(1, StepStatus.COMPLETED, context.getString(R.string.already_paired))
-                            delay(300.milliseconds)
-                            startAdbSteps()
-                        } else {
-                            detectedPort = discoveredPort
-                            updateStep(1, StepStatus.WARNING, context.getString(R.string.need_pairing))
-                            delay(300.milliseconds)
-                            showPairingSteps()
-                        }
+                    if (trusted) {
+                        updateStep(1, StepStatus.COMPLETED, context.getString(R.string.already_paired))
+                    } else {
+                        updateStep(1, StepStatus.RUNNING, context.getString(R.string.waiting_connect))
                     }
+                    delay(300.milliseconds)
+                    startAdbSteps()
                 }
             }
         }
@@ -1307,14 +1358,19 @@ internal class StarterViewModel(
                     showEnableWirelessAdbStep()
                 }
             },
-            maxRefreshCount = 3,
+            maxRefreshCount = 5,
             onPermissionRequired = {
-                if (!handled && needsLocalNetworkPermission()) {
+                if (!handled) {
                     handled = true
                     _hasLocalNetworkPermission.value = false
-                    waitingForLocalNetwork = false
-                    updateStep(0, StepStatus.ERROR, context.getString(R.string.need_local_network_permission))
-                    _errorMessage.value = context.getString(R.string.need_local_network_permission)
+                    // 用户在界面点「授予权限」后会重新开始检测。
+                    waitingForLocalNetwork = true
+                    updateStep(
+                        0,
+                        StepStatus.WARNING,
+                        context.getString(R.string.need_local_network_permission),
+                        needsUserAction = true
+                    )
                 }
             }
         ).apply { start() }
@@ -1361,15 +1417,55 @@ internal class StarterViewModel(
         }
     }
 
+    /**
+     * 密钥被设备拒绝时回到配对流程。
+     *
+     * 只在真正收到 TLS 鉴权失败时调用，不会自动重试连接，
+     * 避免系统授权弹窗连续出现。
+     */
+    private fun handlePairingRequired() {
+        StellarSettings.markWirelessAuthFailed()
+        viewModelScope.launch(Dispatchers.Main) {
+            val pairingStepIndex = _steps.value.indexOfFirst {
+                it.title == context.getString(R.string.wireless_debugging_pairing)
+            }
+            if (pairingStepIndex >= 0) {
+                pairingPhase = PairingPhase.PAIRING
+                updateStep(
+                    pairingStepIndex,
+                    StepStatus.ERROR,
+                    context.getString(R.string.pairing_failed_retry),
+                    needsUserAction = true
+                )
+                _errorMessage.value = null // 不显示错误卡片，让用户重试配对
+            } else {
+                initializeSteps()
+                if (detectedPort > 0) {
+                    updateStep(
+                        0,
+                        StepStatus.COMPLETED,
+                        context.getString(R.string.port_available, detectedPort)
+                    )
+                }
+                updateStep(1, StepStatus.WARNING, context.getString(R.string.need_pairing))
+                // updateStep 内部会异步写入 COMPLETED 状态，等它落盘后再插入配对步骤。
+                delay(400.milliseconds)
+                showPairingSteps()
+            }
+        }
+    }
+
     private fun startAdbSteps() {
         val connectIndex = _steps.value.indexOfFirst { it.title == context.getString(R.string.connect_adb_service) }
         if (connectIndex >= 0) {
             updateStep(connectIndex, StepStatus.RUNNING, context.getString(R.string.connecting_ellipsis))
         }
 
-        val targetHost = host ?: "127.0.0.1"
+        val targetHost = detectedHost
         val (shouldChange, newPort) = adbWirelessHelper.shouldChangePort(detectedPort)
-        if (!isRoot && shouldChange && newPort > 0) {
+        // 首次连接（尚未确认密钥被授权）时先不切换端口，否则切换失败的重试
+        // 会在未授权情况下连续触发系统授权弹窗。
+        if (!isRoot && shouldChange && newPort > 0 && StellarSettings.isWirelessTrusted()) {
             addOutputLine(context.getString(R.string.switching_port, newPort))
             adbWirelessHelper.changeTcpipPortAfterStart(
                 host = targetHost,
@@ -1378,8 +1474,12 @@ internal class StarterViewModel(
                 coroutineScope = viewModelScope,
                 onOutput = { output -> addOutputLine(output) },
                 onError = { error ->
-                    Log.w(AppConstants.TAG, "端口切换失败，使用原端口启动", error)
-                    startAdbConnection(targetHost, detectedPort)
+                    if (error is SSLException || error is SocketTimeoutException) {
+                        handlePairingRequired()
+                    } else {
+                        Log.w(AppConstants.TAG, "端口切换失败，使用原端口启动", error)
+                        startAdbConnection(targetHost, detectedPort)
+                    }
                 },
                 onSuccess = {
                     addOutputLine(context.getString(R.string.port_switched_to, newPort))
@@ -1461,23 +1561,12 @@ internal class StarterViewModel(
             onError = { error ->
                 if (_isCompleted.value) return@startStellarViaAdb
                 addOutputLine("错误：${error.message}")
-                viewModelScope.launch(Dispatchers.Main) {
-                    val needsPairing = error is SSLException ||
-                        error is ConnectException ||
-                        error is SocketTimeoutException ||
-                        error is EOFException
-                    if (needsPairing) {
-                        // 配对失败，回到配对步骤
-                        val pairingStepIndex = _steps.value.indexOfFirst { it.title == context.getString(R.string.wireless_debugging_pairing) }
-                        if (pairingStepIndex >= 0) {
-                            pairingPhase = PairingPhase.PAIRING
-                            updateStep(pairingStepIndex, StepStatus.ERROR, context.getString(R.string.pairing_failed_retry), needsUserAction = true)
-                            _errorMessage.value = null // 不显示错误卡片，让用户重试配对
-                        } else {
-                            val connectIndex = _steps.value.indexOfFirst { it.title == context.getString(R.string.connect_adb_service) }
-                            setError(Exception(context.getString(R.string.need_pairing_to_connect)), if (connectIndex >= 0) connectIndex else _currentStepIndex.value)
-                        }
-                    } else {
+                // 只有 TLS 密钥被拒绝才需要重新配对。连接超时/断开不是
+                // 未授权，不能把用户反复丢回配对流程或自动重试。
+                if (error is SSLException || error is SocketTimeoutException) {
+                    handlePairingRequired()
+                } else {
+                    viewModelScope.launch(Dispatchers.Main) {
                         val connectIndex = _steps.value.indexOfFirst { it.title == context.getString(R.string.connect_adb_service) }
                         setError(error, if (connectIndex >= 0) connectIndex else _currentStepIndex.value)
                     }

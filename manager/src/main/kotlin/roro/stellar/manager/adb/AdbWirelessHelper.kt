@@ -9,10 +9,37 @@ import roro.stellar.manager.StellarSettings
 import roro.stellar.manager.StellarSettings.TCPIP_PORT
 import roro.stellar.manager.StellarSettings.TCPIP_PORT_ENABLED
 import roro.stellar.manager.startup.command.Starter
+import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import javax.net.ssl.SSLException
 
 class AdbWirelessHelper {
+
+    /**
+     * 只用普通 TCP 连接检查端口是否有人监听。
+     *
+     * 不会发送 ADB CNXN/STLS 握手，所以即使当前 ADB 密钥尚未授权，
+     * 也不会触发系统的「允许无线调试」弹窗。
+     */
+    fun isPortReachable(host: String, port: Int, timeoutMs: Int = 800): Boolean {
+        if (port !in 1..65535) return false
+        return try {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(host, port), timeoutMs)
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * 完整发起一次 ADB 握手来判断密钥是否已授权。
+     *
+     * 注意：密钥未授权时每次调用都会触发系统「允许无线调试」弹窗。
+     * 端口检测阶段请使用 [isPortReachable]，仅在真正需要连接时调用本方法。
+     */
     fun hasAdbPermission(host: String, port: Int): Boolean {
         if (port !in 1..65535) return false
 
@@ -69,6 +96,15 @@ class AdbWirelessHelper {
                     Thread.sleep(500)
                     return true
                 }
+            } catch (e: SSLException) {
+                // 密钥未授权时重试只会反复触发系统授权弹窗，直接交给上层走配对流程。
+                Log.w(AppConstants.TAG, "ADB 密钥未授权，停止端口切换重试", e)
+                StellarSettings.markWirelessAuthFailed()
+                throw e
+            } catch (e: SocketTimeoutException) {
+                // 握手超时通常是在等待系统授权框；重试会再次弹窗。
+                Log.w(AppConstants.TAG, "ADB 握手超时，停止端口切换重试", e)
+                throw e
             } catch (e: Exception) {
                 // 检查输出是否包含成功消息
                 if (commandOutput.contains("restarting in TCP mode port:")) {
@@ -152,21 +188,31 @@ class AdbWirelessHelper {
                         client.connect()
                         Log.i(AppConstants.TAG, "ADB已连接到${host}:${port}。正在执行启动命令...")
 
-                        client.shellCommand(Starter.wirelessDebuggingCommand) { output ->
-                            val outputString = String(output)
-                            onOutput(outputString)
-                            Log.d(AppConstants.TAG, "Stellar启动输出片段: $outputString")
+                        // shell 流被关闭只可能是命令已执行且服务进程 fork 完成，
+                        // 因此只把这一段的 EOF 当作成功；connect() 阶段的 EOF 仍然失败。
+                        try {
+                            client.shellCommand(Starter.wirelessDebuggingCommand) { output ->
+                                val outputString = String(output)
+                                onOutput(outputString)
+                                Log.d(AppConstants.TAG, "Stellar启动输出片段: $outputString")
+                            }
+                        } catch (_: java.io.EOFException) {
+                            Log.i(AppConstants.TAG, "ADB shell 流已关闭（服务进程已 fork，这是正常的）")
                         }
                     }
-                } catch (_: java.io.EOFException) {
-                    Log.i(AppConstants.TAG, "ADB shell 流已关闭（服务进程已 fork，这是正常的）")
                 } catch (e: Throwable) {
                     Log.e(AppConstants.TAG, "ADB连接/命令执行失败", e)
+                    if (e is SSLException || e is SocketTimeoutException) {
+                        // 设备侧已撤销授权，清掉信任标记，下次重新走配对流程。
+                        StellarSettings.markWirelessAuthFailed()
+                    }
                     onError(e)
                     return@launch
                 }
 
                 Log.i(AppConstants.TAG, "通过ADB启动Stellar成功完成")
+                StellarSettings.setWirelessEndpoint(host, port)
+                StellarSettings.setWirelessTrusted(true)
                 onSuccess()
             } catch (e: Throwable) {
                 Log.e(AppConstants.TAG, "startStellarViaAdb中出错", e)

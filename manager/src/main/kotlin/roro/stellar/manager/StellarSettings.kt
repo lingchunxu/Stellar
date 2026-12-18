@@ -21,6 +21,11 @@ object StellarSettings {
     const val LAST_VERSION_CODE = "last_version_code"
     const val DAEMON_ENABLED = "daemon_enabled"
     const val HIDE_BACKGROUND = "hide_background"
+    const val WIRELESS_ADB_HOST = "wireless_adb_host"
+    const val WIRELESS_ADB_PORT = "wireless_adb_port"
+    const val WIRELESS_ADB_TRUSTED = "wireless_adb_trusted"
+    const val WIRELESS_ADB_AUTH_FAILED = "wireless_adb_auth_failed"
+    const val LOCAL_NETWORK_PERMISSION_REQUESTED = "local_network_permission_requested"
 
     enum class BootMode { NONE, BROADCAST, TCPIP_PREWARM, SCRIPT }
 
@@ -35,6 +40,64 @@ object StellarSettings {
 
     fun setLastLaunchMethod(method: LaunchMethod) {
         getPreferences().edit().putString(LAST_LAUNCH_METHOD, method.name).apply()
+    }
+
+    /**
+     * 上一次成功启动服务时使用的无线调试地址。
+     *
+     * 无线调试端口在开关无线调试或重启后会变化，因此这个地址只作为快速路径；
+     * 不可用时再退回 mDNS 发现。保存它可以让大多数后续启动完全跳过端口检测。
+     */
+    fun getWirelessEndpoint(): Pair<String, Int>? {
+        val preferences = getPreferences()
+        val host = preferences.getString(WIRELESS_ADB_HOST, null)?.takeIf { it.isNotBlank() }
+            ?: return null
+        val port = preferences.getInt(WIRELESS_ADB_PORT, -1)
+        if (port !in 1..65535) return null
+        return host to port
+    }
+
+    fun setWirelessEndpoint(host: String, port: Int) {
+        if (port !in 1..65535) return
+        getPreferences().edit()
+            .putString(WIRELESS_ADB_HOST, host)
+            .putInt(WIRELESS_ADB_PORT, port)
+            .apply()
+    }
+
+    /**
+     * 是否已经完成过无线调试配对（或成功用当前密钥连接过）。
+     *
+     * 一旦为 true，后续连接直接复用已保存的 ADB 密钥，不再进入配对流程，
+     * 也不会用试探性握手触发系统「允许无线调试」弹窗。
+     */
+    fun isWirelessTrusted(): Boolean =
+        getPreferences().getBoolean(WIRELESS_ADB_TRUSTED, false)
+
+    fun setWirelessTrusted(trusted: Boolean = true) {
+        val editor = getPreferences().edit().putBoolean(WIRELESS_ADB_TRUSTED, trusted)
+        if (trusted) editor.putBoolean(WIRELESS_ADB_AUTH_FAILED, false)
+        editor.apply()
+    }
+
+    /** 密钥已被设备明确拒绝，后台自动连接应停下来等用户重新配对。 */
+    fun isWirelessAuthFailed(): Boolean =
+        getPreferences().getBoolean(WIRELESS_ADB_AUTH_FAILED, false)
+
+    fun markWirelessAuthFailed() {
+        getPreferences().edit()
+            .putBoolean(WIRELESS_ADB_TRUSTED, false)
+            .putBoolean(WIRELESS_ADB_AUTH_FAILED, true)
+            .apply()
+    }
+
+    fun wasLocalNetworkPermissionRequested(): Boolean =
+        getPreferences().getBoolean(LOCAL_NETWORK_PERMISSION_REQUESTED, false)
+
+    fun markLocalNetworkPermissionRequested() {
+        getPreferences().edit()
+            .putBoolean(LOCAL_NETWORK_PERMISSION_REQUESTED, true)
+            .apply()
     }
 
     fun getBootMode(): BootMode {
