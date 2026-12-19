@@ -192,6 +192,16 @@
     <string name="clear">Clear</string>
     <string name="no_logs">No Logs</string>
     <string name="logs_will_show">Logs will appear when the service is running</string>
+    <string name="log_settings">Log Settings</string>
+    <string name="log_settings_subtitle">Configure log retention and report level</string>
+    <string name="log_retention_time">Log retention time</string>
+    <string name="log_retention_1_day">1 day</string>
+    <string name="log_retention_3_days">3 days</string>
+    <string name="log_retention_7_days">7 days</string>
+    <string name="log_retention_30_days">30 days</string>
+    <string name="log_retention_forever">Forever</string>
+    <string name="log_report_level">Report level</string>
+    <string name="log_report_level_desc">Logs at or above this level are saved to the local log history.</string>
 
     <!-- Terminal Screen -->
     <string name="mode_click_execute">Manual Run</string>

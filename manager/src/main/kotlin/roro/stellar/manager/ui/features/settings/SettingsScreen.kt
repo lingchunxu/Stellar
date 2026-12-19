@@ -102,6 +102,8 @@ import roro.stellar.manager.StellarSettings.SHIZUKU_COMPAT_ENABLED
 import roro.stellar.manager.StellarSettings.TCPIP_PORT
 import roro.stellar.manager.StellarSettings.TCPIP_PORT_ENABLED
 import roro.stellar.manager.StellarSettings.WIRELESS_DEBUGGING_SU
+import roro.stellar.manager.StellarManagerProvider.Companion.KEY_LOG_REPORT_LEVEL
+import roro.stellar.manager.StellarManagerProvider.Companion.KEY_LOG_RETENTION_HOURS
 import roro.stellar.manager.compat.ClipboardUtils
 import roro.stellar.manager.db.AppDatabase
 import roro.stellar.manager.db.ConfigEntity
@@ -222,6 +224,13 @@ fun SettingsScreen(
     var daemonEnabled by remember {
         mutableStateOf(preferences.getBoolean(StellarSettings.DAEMON_ENABLED, false))
     }
+    var logRetentionHours by remember {
+        mutableStateOf(StellarSettings.getLogRetentionHours())
+    }
+    var logReportLevel by remember {
+        mutableStateOf(StellarSettings.getLogReportLevel())
+    }
+    var logOptionsExpanded by remember { mutableStateOf(false) }
 
     var hideBackground by remember {
         mutableStateOf(preferences.getBoolean(StellarSettings.HIDE_BACKGROUND, false))
@@ -252,6 +261,33 @@ fun SettingsScreen(
         applyBootMode(context, componentName, newMode, previousMode, scope) {
             if (newMode == StellarSettings.BootMode.BROADCAST) {
                 showBootGuideDialog = true
+            }
+        }
+    }
+
+    fun updateLogConfig(retentionHours: Int, reportLevel: Int) {
+        logRetentionHours = retentionHours
+        logReportLevel = reportLevel
+        StellarSettings.setLogConfig(retentionHours, reportLevel)
+        scope.launch {
+            try {
+                val db = AppDatabase.get(context)
+                withContext(Dispatchers.IO) {
+                    db.configDao().setAll(
+                        listOf(
+                            ConfigEntity(KEY_LOG_RETENTION_HOURS, retentionHours.toString()),
+                            ConfigEntity(KEY_LOG_REPORT_LEVEL, reportLevel.toString())
+                        )
+                    )
+                }
+            } catch (_: Exception) {
+            }
+            try {
+                @SuppressLint("RestrictedApi")
+                withContext(Dispatchers.IO) {
+                    Stellar.setLogConfig(retentionHours, reportLevel)
+                }
+            } catch (_: Exception) {
             }
         }
     }
@@ -712,6 +748,71 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            item(span = { GridItemSpan(gridColumns) }) {
+                val retentionOptions = listOf(24, 72, 168, 720, 0)
+                val retentionLabels = mapOf(
+                    24 to stringResource(R.string.log_retention_1_day),
+                    72 to stringResource(R.string.log_retention_3_days),
+                    168 to stringResource(R.string.log_retention_7_days),
+                    720 to stringResource(R.string.log_retention_30_days),
+                    0 to stringResource(R.string.log_retention_forever)
+                )
+                val levelOptions = listOf(2, 3, 4, 5, 6)
+                val levelLabels = mapOf(
+                    2 to "Verbose",
+                    3 to "Debug",
+                    4 to "Info",
+                    5 to "Warn",
+                    6 to "Error"
+                )
+                SettingsExpandableCard(
+                    icon = Icons.Default.Info,
+                    title = stringResource(R.string.log_settings),
+                    subtitle = stringResource(R.string.log_settings_subtitle),
+                    expanded = logOptionsExpanded,
+                    onExpandChange = { logOptionsExpanded = it }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AppSpacing.cardPadding)
+                            .padding(bottom = AppSpacing.cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.log_retention_time),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        StellarSegmentedSelector(
+                            items = retentionOptions,
+                            selectedItem = logRetentionHours.takeIf { it in retentionOptions }
+                                ?: StellarSettings.DEFAULT_LOG_RETENTION_HOURS,
+                            onItemSelected = { updateLogConfig(it, logReportLevel) },
+                            itemLabel = { retentionLabels[it] ?: it.toString() }
+                        )
+                        Text(
+                            text = stringResource(R.string.log_report_level),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        StellarSegmentedSelector(
+                            items = levelOptions,
+                            selectedItem = logReportLevel.coerceIn(2, 6),
+                            onItemSelected = { updateLogConfig(logRetentionHours, it) },
+                            itemLabel = { levelLabels[it] ?: "" }
+                        )
+                        Text(
+                            text = stringResource(R.string.log_report_level_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

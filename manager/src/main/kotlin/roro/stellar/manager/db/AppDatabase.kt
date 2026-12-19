@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [CommandEntity::class, ConfigEntity::class, LogEntity::class], version = 4, exportSchema = false)
+@Database(entities = [CommandEntity::class, ConfigEntity::class, LogEntity::class], version = 5, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun commandDao(): CommandDao
     abstract fun configDao(): ConfigDao
@@ -22,6 +22,7 @@ abstract class AppDatabase : RoomDatabase() {
             instance ?: Room.databaseBuilder(deviceContext, AppDatabase::class.java, DATABASE_NAME)
                 .addMigrations(MIGRATION_2_3)
                 .addMigrations(MIGRATION_3_4)
+                .addMigrations(MIGRATION_4_5)
                 .fallbackToDestructiveMigration()
                 .build().also { instance = it }
         }
@@ -39,6 +40,16 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE commands ADD COLUMN successCount INTEGER NOT NULL DEFAULT 0")
                 database.execSQL("ALTER TABLE commands ADD COLUMN failureCount INTEGER NOT NULL DEFAULT 0")
                 database.execSQL("UPDATE commands SET maxExecutions = 1 WHERE mode = 'FOLLOW_SERVICE_ONCE'")
+            }
+        }
+
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE logs ADD COLUMN timestamp INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE logs ADD COLUMN level INTEGER NOT NULL DEFAULT 0")
+                database.execSQL(
+                    "UPDATE logs SET timestamp = CAST(strftime('%s','now') AS INTEGER) * 1000 WHERE timestamp = 0"
+                )
             }
         }
 

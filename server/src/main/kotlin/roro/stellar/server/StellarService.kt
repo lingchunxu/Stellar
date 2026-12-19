@@ -72,10 +72,12 @@ class StellarService : IStellarService.Stub() {
             managerAppId = ai.uid
             LOGGER.i("管理器应用 UID: $managerAppId")
 
+            Logger.initNative(ai.nativeLibraryDir)
             Logger.initProvider()
 
             LOGGER.i("初始化配置管理器...")
             configManager = ConfigManager()
+            Logger.configure(configManager.getLogRetentionHours(), configManager.getLogReportLevel())
             clientManager = ClientManager(configManager)
             userServiceManager = UserServiceManager()
 
@@ -353,6 +355,12 @@ class StellarService : IStellarService.Stub() {
         }
 
         LOGGER.i("进程守护已%s", if (enabled) "启用" else "禁用")
+    }
+
+    override fun setLogConfig(retentionHours: Int, reportLevel: Int) {
+        val caller = CallerContext.fromBinder()
+        permissionEnforcer.enforceManager(caller, "setLogConfig")
+        configManager.setLogConfig(retentionHours, reportLevel)
     }
 
     override fun getSystemService(name: String?): IBinder? {

@@ -26,6 +26,10 @@ object StellarSettings {
     const val WIRELESS_ADB_TRUSTED = "wireless_adb_trusted"
     const val WIRELESS_ADB_AUTH_FAILED = "wireless_adb_auth_failed"
     const val LOCAL_NETWORK_PERMISSION_REQUESTED = "local_network_permission_requested"
+    const val LOG_RETENTION_HOURS = "log_retention_hours"
+    const val LOG_REPORT_LEVEL = "log_report_level"
+    const val DEFAULT_LOG_RETENTION_HOURS = 168
+    const val DEFAULT_LOG_REPORT_LEVEL = 6
 
     enum class BootMode { NONE, BROADCAST, TCPIP_PREWARM, SCRIPT }
 
@@ -98,6 +102,25 @@ object StellarSettings {
         getPreferences().edit()
             .putBoolean(LOCAL_NETWORK_PERMISSION_REQUESTED, true)
             .apply()
+    }
+
+    fun getLogRetentionHours(): Int =
+        getPreferences().getInt(LOG_RETENTION_HOURS, DEFAULT_LOG_RETENTION_HOURS).coerceAtLeast(0)
+
+    fun getLogReportLevel(): Int =
+        getPreferences().getInt(LOG_REPORT_LEVEL, DEFAULT_LOG_REPORT_LEVEL).coerceIn(2, 7)
+
+    fun setLogConfig(retentionHours: Int, reportLevel: Int) {
+        getPreferences().edit()
+            .putInt(LOG_RETENTION_HOURS, retentionHours.coerceAtLeast(0))
+            .putInt(LOG_REPORT_LEVEL, reportLevel.coerceIn(2, 7))
+            .apply()
+    }
+
+    /** Cutoff used to hide/delete logs older than the configured retention. */
+    fun getLogCutoffMillis(now: Long = System.currentTimeMillis()): Long {
+        val hours = getLogRetentionHours()
+        return if (hours > 0) now - hours * 3_600_000L else Long.MIN_VALUE
     }
 
     fun getBootMode(): BootMode {

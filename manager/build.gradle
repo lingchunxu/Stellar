@@ -11,6 +11,16 @@ plugins {
     id('dev.rikka.tools.refine')
     id('dev.rikka.tools.autoresconfig')
 }
+
+def rustJniOutDir = file("$buildDir/generated/rustJniLibs")
+
+interface InjectedExecOps {
+    @javax.inject.Inject
+    ExecOperations getExecOps()
+}
+
+def execOps = project.objects.newInstance(InjectedExecOps).execOps
+
 android {
     namespace 'roro.stellar.manager'
     defaultConfig {
@@ -90,6 +100,123 @@ android {
     kotlin {
         jvmToolchain(21)
     }
+
+    sourceSets {
+        main {
+            jniLibs.srcDir rustJniOutDir
+        }
+    }
+}
+
+def rustLogTargets = [
+        'arm64-v8a'  : ['aarch64-linux-android', 'aarch64-linux-android', 'aarch64', 'aarch64-linux-android24-clang'],
+        'armeabi-v7a': ['armv7-linux-androideabi', 'arm-linux-androideabi', 'arm', 'armv7a-linux-androideabi24-clang'],
+        'x86'        : ['i686-linux-android', 'i686-linux-android', 'i386', 'i686-linux-android24-clang'],
+        'x86_64'     : ['x86_64-linux-android', 'x86_64-linux-android', 'x86_64', 'x86_64-linux-android24-clang']
+]
+
+def buildRustLog = tasks.register('buildRustLog') {
+    group = 'build'
+    description = 'Builds the Rust log core for installed Android Rust targets'
+    inputs.dir rootProject.file('rust/stellar-log/src')
+    inputs.file rootProject.file('rust/stellar-log/Cargo.toml')
+    inputs.file rootProject.file('rust/Cargo.toml')
+    inputs.file rootProject.file('rust/Cargo.lock')
+    outputs.dir rustJniOutDir
+    outputs.upToDateWhen { false }
+
+    doLast {
+        def cargoCandidate = System.getenv('CARGO') ?: "${System.getProperty('user.home')}/.cargo/bin/cargo"
+        def cargo = new File(cargoCandidate).exists() ? cargoCandidate : 'cargo'
+        def cargoDir = new File(cargo).parent ?: ''
+        def rustc = cargoDir && new File(cargoDir, 'rustc').exists()
+                ? new File(cargoDir, 'rustc').absolutePath : 'rustc'
+        def sysroot = new ByteArrayOutputStream().withStream { os ->
+            try {
+                execOps.exec {
+                    commandLine rustc, '--print', 'sysroot'
+                    standardOutput = os
+                    ignoreExitValue = true
+                }
+            } catch (Throwable ignored) {
+            }
+            os.toString().trim()
+        }
+        if (!sysroot) {
+            logger.warn('Rust log core skipped: cargo/rustc not found')
+            return
+        }
+        def hostTriple = new ByteArrayOutputStream().withStream { os ->
+            try {
+                execOps.exec {
+                    commandLine rustc, '-vV'
+                    standardOutput = os
+                    ignoreExitValue = true
+                }
+            } catch (Throwable ignored) {
+            }
+            (os.toString() =~ /host:\s*(\S+)/).with { it.find() ? it.group(1) : '' }
+        }
+        def rustLld = hostTriple ? new File(sysroot, "lib/rustlib/${hostTriple}/bin/rust-lld") : null
+        def ndkDir = project.android.ndkDirectory
+        def prebuiltRoot = new File(ndkDir, 'toolchains/llvm/prebuilt')
+        def hostDir = prebuiltRoot.listFiles()?.find { it.isDirectory() }
+        if (hostDir == null) {
+            logger.warn('Rust log core skipped: NDK LLVM prebuilt not found')
+            return
+        }
+        def ndkSysroot = new File(hostDir, 'sysroot')
+        def clangVersionDir = new File(hostDir, 'lib/clang').listFiles()?.find { it.isDirectory() }
+        rustLogTargets.each { abi, cfg ->
+            def triple = cfg[0]
+            def sysrootTriple = cfg[1]
+            def llvmArch = cfg[2]
+            def clang = cfg[3]
+            if (!new File(sysroot, "lib/rustlib/${triple}/lib").exists()) {
+                logger.lifecycle("Rust log core: skip ${abi} (target ${triple} not installed)")
+                return
+            }
+            def ndkClang = new File(hostDir, "bin/${clang}")
+            if (!ndkClang.exists()) {
+                logger.warn("Rust log core: linker missing for ${abi}: ${ndkClang}")
+                return
+            }
+            def useRustLld = rustLld != null && rustLld.exists()
+            def linker = useRustLld ? rustLld : ndkClang
+            def rustflags = ''
+            if (useRustLld) {
+                def clangLib = clangVersionDir ? new File(clangVersionDir, "lib/linux/${llvmArch}") : null
+                def nativeDirs = [
+                        new File(ndkSysroot, "usr/lib/${sysrootTriple}/24"),
+                        new File(ndkSysroot, "usr/lib/${sysrootTriple}")
+                ]
+                if (clangLib != null && clangLib.exists()) nativeDirs.add(clangLib)
+                rustflags = nativeDirs.findAll { it.exists() }.collect { "-L native=${it.absolutePath}" }.join(' ')
+            }
+            execOps.exec {
+                commandLine cargo, 'build', '--release', '--locked',
+                        '--manifest-path', rootProject.file('rust/stellar-log/Cargo.toml').absolutePath,
+                        '--target', triple,
+                        '--target-dir', file("$buildDir/rust").absolutePath
+                environment 'PATH', "${cargoDir ? cargoDir + ':' : ''}${System.getenv('PATH') ?: ''}"
+                environment "CARGO_TARGET_${triple.toUpperCase().replace('-', '_')}_LINKER", linker.absolutePath
+                if (rustflags) {
+                    def existing = System.getenv('RUSTFLAGS') ?: ''
+                    environment 'RUSTFLAGS', (existing ? existing + ' ' : '') + rustflags
+                }
+            }
+            copy {
+                from file("$buildDir/rust/${triple}/release/libstellar_log.so")
+                into file("$rustJniOutDir/${abi}")
+            }
+        }
+    }
+}
+
+tasks.configureEach { task ->
+    if (task.name == 'preBuild') {
+        task.dependsOn(buildRustLog)
+    }
 }
 
 autoResConfig {
@@ -98,12 +225,6 @@ autoResConfig {
     generatedArrayFirstItem = "SYSTEM"
     generateLocaleConfig = true
 }
-interface InjectedExecOps {
-    @javax.inject.Inject
-    ExecOperations getExecOps()
-}
-
-def execOps = project.objects.newInstance(InjectedExecOps).execOps
 def collapseReleaseResourceNames = task('collapseReleaseResourceNames').doLast {
     def aapt2 = Paths.get(project.android.sdkDirectory.path, 'build-tools', project.android.buildToolsVersion, 'aapt2')
     def zip = Paths.get(project.buildDir.path, 'intermediates',

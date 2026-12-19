@@ -343,6 +343,32 @@ class ConfigManager {
         }
     }
 
+    fun getLogRetentionHours(): Int {
+        synchronized(this) {
+            return config.logRetentionHours
+        }
+    }
+
+    fun getLogReportLevel(): Int {
+        synchronized(this) {
+            return config.logReportLevel
+        }
+    }
+
+    fun setLogConfig(retentionHours: Int, reportLevel: Int) {
+        val normalizedRetention = retentionHours.coerceAtLeast(0)
+        val normalizedLevel = reportLevel.coerceIn(android.util.Log.VERBOSE, android.util.Log.ASSERT)
+        synchronized(this) {
+            if (config.logRetentionHours != normalizedRetention || config.logReportLevel != normalizedLevel) {
+                config.logRetentionHours = normalizedRetention
+                config.logReportLevel = normalizedLevel
+                Logger.configure(normalizedRetention, normalizedLevel)
+                LOGGER.i("日志配置已更改: retentionHours=%d, reportLevel=%d", normalizedRetention, normalizedLevel)
+                scheduleWriteLocked()
+            }
+        }
+    }
+
     companion object {
         private val LOGGER: Logger = Logger("ConfigManager")
 

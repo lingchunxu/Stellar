@@ -145,10 +145,14 @@ internal fun LogsScreen(
                             val all = Stellar.getLogs().toServiceLogRows()
                             all.take(pageSize) to all
                         } catch (_: Throwable) {
-                            db.logDao().getPage(pageSize, 0).toDatabaseLogRows(0) to null
+                            val cutoff = StellarSettings.getLogCutoffMillis()
+                            if (cutoff != Long.MIN_VALUE) db.logDao().deleteOlderThan(cutoff)
+                            db.logDao().getPageSince(cutoff, pageSize, 0).toDatabaseLogRows(0) to null
                         }
                     } else {
-                        db.logDao().getPage(pageSize, 0).toDatabaseLogRows(0) to null
+                        val cutoff = StellarSettings.getLogCutoffMillis()
+                        if (cutoff != Long.MIN_VALUE) db.logDao().deleteOlderThan(cutoff)
+                        db.logDao().getPageSince(cutoff, pageSize, 0).toDatabaseLogRows(0) to null
                     }
                 }
                 allServiceLogs = cached
@@ -173,7 +177,10 @@ internal fun LogsScreen(
                     val more = withContext(Dispatchers.IO) {
                         val cached = allServiceLogs
                         cached?.drop(offset)?.take(pageSize)
-                            ?: db.logDao().getPage(pageSize, offset).toDatabaseLogRows(offset)
+                            ?: run {
+                                val cutoff = StellarSettings.getLogCutoffMillis()
+                                db.logDao().getPageSince(cutoff, pageSize, offset).toDatabaseLogRows(offset)
+                            }
                     }
                     if (more.isEmpty()) {
                         hasMore = false

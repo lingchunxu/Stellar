@@ -21,15 +21,27 @@ class StellarManagerProvider : StellarProvider() {
             METHOD_LOAD_CONFIG -> {
                 val entries = db.configDao().getAll()
                 val config = StellarConfig()
+                var hasLogRetention = false
+                var hasLogLevel = false
                 entries.forEach { e ->
                     when (e.key) {
                         KEY_SHIZUKU_COMPAT -> config.shizukuCompatEnabled = e.value.toBoolean()
                         KEY_ACCESSIBILITY_AUTO_START -> config.accessibilityAutoStart = e.value.toBoolean()
                         KEY_DAEMON_ENABLED -> config.daemonEnabled = e.value.toBoolean()
+                        KEY_LOG_RETENTION_HOURS -> {
+                            config.logRetentionHours = e.value.toIntOrNull()?.coerceAtLeast(0) ?: StellarSettings.DEFAULT_LOG_RETENTION_HOURS
+                            hasLogRetention = true
+                        }
+                        KEY_LOG_REPORT_LEVEL -> {
+                            config.logReportLevel = e.value.toIntOrNull()?.coerceIn(2, 7) ?: StellarSettings.DEFAULT_LOG_REPORT_LEVEL
+                            hasLogLevel = true
+                        }
                         KEY_PACKAGES_JSON -> config.packages = GSON.fromJson(e.value,
                             object : TypeToken<MutableMap<Int, StellarConfig.PackageEntry>>() {}.type) ?: mutableMapOf()
                     }
                 }
+                if (!hasLogRetention) config.logRetentionHours = StellarSettings.getLogRetentionHours()
+                if (!hasLogLevel) config.logReportLevel = StellarSettings.getLogReportLevel()
                 return Bundle().apply { putString(KEY_CONFIG_JSON, GSON.toJson(config)) }
             }
             METHOD_SAVE_CONFIG -> {
@@ -39,16 +51,29 @@ class StellarManagerProvider : StellarProvider() {
                     ConfigEntity(KEY_SHIZUKU_COMPAT, config.shizukuCompatEnabled.toString()),
                     ConfigEntity(KEY_ACCESSIBILITY_AUTO_START, config.accessibilityAutoStart.toString()),
                     ConfigEntity(KEY_DAEMON_ENABLED, config.daemonEnabled.toString()),
+                    ConfigEntity(KEY_LOG_RETENTION_HOURS, config.logRetentionHours.toString()),
+                    ConfigEntity(KEY_LOG_REPORT_LEVEL, config.logReportLevel.toString()),
                     ConfigEntity(KEY_PACKAGES_JSON, GSON.toJson(config.packages))
                 ))
                 return Bundle()
             }
             METHOD_SAVE_LOG -> {
                 val line = arg ?: return null
-                db.logDao().insert(LogEntity(line = line))
+                val level = parseLogLevel(line)
+                if (level < StellarSettings.getLogReportLevel()) return Bundle()
+                val now = System.currentTimeMillis()
+                val retentionHours = StellarSettings.getLogRetentionHours()
+                if (retentionHours > 0) {
+                    db.logDao().deleteOlderThan(now - retentionHours * 3_600_000L)
+                }
+                db.logDao().insert(LogEntity(line = line, timestamp = now, level = level))
                 return Bundle()
             }
             METHOD_GET_LOGS -> {
+                val retentionHours = StellarSettings.getLogRetentionHours()
+                if (retentionHours > 0) {
+                    db.logDao().deleteOlderThan(System.currentTimeMillis() - retentionHours * 3_600_000L)
+                }
                 val lines = db.logDao().getAll()
                 return Bundle().apply { putStringArray(KEY_LOGS, lines.toTypedArray()) }
             }
@@ -75,5 +100,17 @@ class StellarManagerProvider : StellarProvider() {
         const val METHOD_GET_LOGS = "getLogs"
         const val METHOD_CLEAR_LOGS = "clearLogs"
         const val KEY_LOGS = "logs"
+        const val KEY_LOG_RETENTION_HOURS = "logRetentionHours"
+        const val KEY_LOG_REPORT_LEVEL = "logReportLevel"
+
+        private fun parseLogLevel(line: String): Int = when {
+            line.contains(" V/") -> 2
+            line.contains(" D/") -> 3
+            line.contains(" I/") -> 4
+            line.contains(" W/") -> 5
+            line.contains(" E/") -> 6
+            line.contains(" A/") -> 7
+            else -> 6
+        }
     }
 }

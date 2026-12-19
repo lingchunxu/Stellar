@@ -31,11 +31,17 @@ interface LogDao {
     @Query("SELECT line FROM logs ORDER BY id DESC LIMIT :limit OFFSET :offset")
     fun getPage(limit: Int, offset: Int): List<String>
 
+    @Query("SELECT line FROM logs WHERE timestamp = 0 OR timestamp >= :cutoff ORDER BY id DESC LIMIT :limit OFFSET :offset")
+    fun getPageSince(cutoff: Long, limit: Int, offset: Int): List<String>
+
     @Insert
     fun insert(entity: LogEntity)
 
     @Query("DELETE FROM logs")
     fun deleteAll()
+
+    @Query("DELETE FROM logs WHERE timestamp > 0 AND timestamp < :cutoff")
+    fun deleteOlderThan(cutoff: Long)
 }
 
 @Dao

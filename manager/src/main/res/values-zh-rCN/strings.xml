@@ -191,6 +191,16 @@
     <string name="clear">清除</string>
     <string name="no_logs">暂无日志</string>
     <string name="logs_will_show">日志将在服务运行时显示</string>
+    <string name="log_settings">日志设置</string>
+    <string name="log_settings_subtitle">配置日志保留时间和报错级别</string>
+    <string name="log_retention_time">日志保留时间</string>
+    <string name="log_retention_1_day">1 天</string>
+    <string name="log_retention_3_days">3 天</string>
+    <string name="log_retention_7_days">7 天</string>
+    <string name="log_retention_30_days">30 天</string>
+    <string name="log_retention_forever">永久</string>
+    <string name="log_report_level">报错级别</string>
+    <string name="log_report_level_desc">达到该级别的日志会保存到本地日志记录中。</string>
 
     <!-- Terminal Screen -->
     <string name="mode_click_execute">点击执行</string>

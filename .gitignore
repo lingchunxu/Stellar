@@ -38,6 +38,7 @@ google-services.json
 /out
 /.kotlin
 /nul
+/rust/target
 
 # Local AI/tooling context
 .project_context/

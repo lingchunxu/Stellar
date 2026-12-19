@@ -25,5 +25,7 @@ data class ConfigEntity(
 @Entity(tableName = "logs")
 data class LogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val line: String
+    val line: String,
+    val timestamp: Long = System.currentTimeMillis(),
+    val level: Int = 6
 )

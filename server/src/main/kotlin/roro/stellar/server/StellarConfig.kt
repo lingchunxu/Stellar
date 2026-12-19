@@ -14,6 +14,10 @@ class StellarConfig {
     var accessibilityAutoStart: Boolean = false
     @SerializedName("daemonEnabled")
     var daemonEnabled: Boolean = false
+    @SerializedName("logRetentionHours")
+    var logRetentionHours: Int = 168
+    @SerializedName("logReportLevel")
+    var logReportLevel: Int = 6
 
     class PackageEntry {
         @SerializedName("packages")
