@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import roro.stellar.Stellar
 import roro.stellar.manager.R
+import roro.stellar.manager.adb.AdbAuthRequiredException
 import roro.stellar.manager.adb.AdbMdns
 import roro.stellar.manager.adb.AdbPairingService
 import roro.stellar.manager.adb.AdbWirelessHelper
@@ -1497,7 +1498,8 @@ internal class StarterViewModel(
                 coroutineScope = viewModelScope,
                 onOutput = { output -> addOutputLine(output) },
                 onError = { error ->
-                    if (error is SSLException || error is SocketTimeoutException) {
+                    if (error is SSLException || error is SocketTimeoutException ||
+                        error is AdbAuthRequiredException) {
                         handlePairingRequired()
                     } else {
                         Log.w(AppConstants.TAG, "端口切换失败，使用原端口启动", error)
@@ -1586,7 +1588,8 @@ internal class StarterViewModel(
                 addOutputLine("错误：${error.message}")
                 // 只有 TLS 密钥被拒绝才需要重新配对。连接超时/断开不是
                 // 未授权，不能把用户反复丢回配对流程或自动重试。
-                if (error is SSLException || error is SocketTimeoutException) {
+                if (error is SSLException || error is SocketTimeoutException ||
+                    error is AdbAuthRequiredException) {
                     handlePairingRequired()
                 } else {
                     viewModelScope.launch(Dispatchers.Main) {

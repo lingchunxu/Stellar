@@ -81,7 +81,15 @@ class AdbWirelessHelper {
             try {
                 var success = false
                 AdbClient(host, port, key).use { client ->
-                    client.connect()
+                    try {
+                        client.connect()
+                    } catch (e: java.io.EOFException) {
+                        // 握手阶段就被断开通常是密钥未授权；tcpip 执行后的
+                        // 断开才是正常重启，交由后面按新端口是否可用来判断。
+                        Log.w(AppConstants.TAG, "ADB 握手阶段连接被关闭，停止端口切换重试", e)
+                        StellarSettings.markWirelessAuthFailed()
+                        throw AdbAuthRequiredException(e)
+                    }
 
                     client.tcpip(newPort) {
                         val output = String(it)
@@ -96,6 +104,8 @@ class AdbWirelessHelper {
                     Thread.sleep(500)
                     return true
                 }
+            } catch (e: AdbAuthRequiredException) {
+                throw e
             } catch (e: SSLException) {
                 // 密钥未授权时重试只会反复触发系统授权弹窗，直接交给上层走配对流程。
                 Log.w(AppConstants.TAG, "ADB 密钥未授权，停止端口切换重试", e)

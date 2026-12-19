@@ -22,6 +22,7 @@ import roro.stellar.Stellar
 import roro.stellar.manager.AppConstants
 import roro.stellar.manager.R
 import roro.stellar.manager.StellarSettings
+import roro.stellar.manager.adb.AdbAuthRequiredException
 import roro.stellar.manager.adb.AdbKeyException
 import roro.stellar.manager.adb.AdbMdns
 import roro.stellar.manager.adb.AdbWirelessHelper
@@ -178,8 +179,14 @@ class SelfStarterService : Service(), LifecycleOwner {
             coroutineScope = lifecycleScope,
             onOutput = { },
             onError = {
-                Log.w(AppConstants.TAG, "切换端口失败，使用原端口 $currentPort 启动", it)
-                startStellarViaAdb(host, currentPort)
+                if (it is AdbAuthRequiredException) {
+                    lifecycleScope.launch(Dispatchers.Main) {
+                        stopWithToast(R.string.need_pairing_to_connect)
+                    }
+                } else {
+                    Log.w(AppConstants.TAG, "切换端口失败，使用原端口 $currentPort 启动", it)
+                    startStellarViaAdb(host, currentPort)
+                }
             },
             onSuccess = {
                 Log.i(AppConstants.TAG, "端口切换成功，使用新端口 $newPort 启动")
@@ -202,6 +209,12 @@ class SelfStarterService : Service(), LifecycleOwner {
             onError = { e ->
                 lifecycleScope.launch(Dispatchers.Main) {
                     when (e) {
+                        is AdbAuthRequiredException -> Toast.makeText(
+                            applicationContext,
+                            getString(R.string.need_pairing_to_connect),
+                            Toast.LENGTH_LONG
+                        ).show()
+
                         is AdbKeyException -> Toast.makeText(
                             applicationContext,
                             getString(R.string.adb_key_error),

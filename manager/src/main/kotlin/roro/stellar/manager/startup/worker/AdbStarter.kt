@@ -34,11 +34,14 @@ object AdbStarter {
                 try {
                     AdbClient(host, activePort, key).use { client ->
                         client.connect()
-                        client.tcpip(newPort) { }
+                        // 只有 tcpip 命令执行后的连接断开是正常的；
+                        // connect() 阶段的 EOF 不能当成切换成功。
+                        try {
+                            client.tcpip(newPort) { }
+                        } catch (_: java.io.EOFException) {
+                            // adbd 重启后断开
+                        }
                     }
-                    activePort = newPort
-                    break
-                } catch (_: java.io.EOFException) {
                     activePort = newPort
                     break
                 } catch (e: SSLException) {
@@ -47,6 +50,9 @@ object AdbStarter {
                     throw AdbAuthRequiredException(e)
                 } catch (e: SocketTimeoutException) {
                     Log.w(TAG, "ADB 握手超时，停止切换端口以避免重复弹窗", e)
+                    throw AdbAuthRequiredException(e)
+                } catch (e: java.io.EOFException) {
+                    Log.w(TAG, "ADB 握手被服务端关闭，停止切换端口", e)
                     throw AdbAuthRequiredException(e)
                 } catch (e: Exception) {
                     Log.w(TAG, "ADB 端口切换尝试 ${attempt + 1}/$maxRetries 失败", e)
@@ -61,13 +67,12 @@ object AdbStarter {
             try {
                 AdbClient(host, activePort, key).use { client ->
                     client.connect()
-                    client.shellCommand(Starter.wirelessDebuggingCommand) { /* consume output */ }
+                    try {
+                        client.shellCommand(Starter.wirelessDebuggingCommand) { /* consume output */ }
+                    } catch (_: java.io.EOFException) {
+                        // shell 流关闭是正常的（服务进程已 fork）
+                    }
                 }
-                StellarSettings.setWirelessEndpoint(host, activePort)
-                StellarSettings.setWirelessTrusted(true)
-                return true
-            } catch (_: java.io.EOFException) {
-                // shell stream 关闭是正常的（服务进程已 fork）
                 StellarSettings.setWirelessEndpoint(host, activePort)
                 StellarSettings.setWirelessTrusted(true)
                 return true
@@ -76,6 +81,9 @@ object AdbStarter {
                 throw AdbAuthRequiredException(e)
             } catch (e: SocketTimeoutException) {
                 Log.w(TAG, "ADB 握手超时，停止自动重试以避免重复弹窗", e)
+                throw AdbAuthRequiredException(e)
+            } catch (e: java.io.EOFException) {
+                Log.w(TAG, "ADB 握手被服务端关闭，停止自动重试", e)
                 throw AdbAuthRequiredException(e)
             } catch (e: Exception) {
                 Log.w(TAG, "ADB 启动尝试 ${attempt + 1}/$maxRetries 失败", e)
@@ -96,17 +104,21 @@ object AdbStarter {
                 AdbClient(host, wirelessPort, key).use { client ->
                     client.connect()
                     StellarSettings.setWirelessTrusted(true)
-                    client.tcpip(tcpipPort) {}
+                    try {
+                        client.tcpip(tcpipPort) {}
+                    } catch (_: java.io.EOFException) {
+                        // tcpip 命令执行后 adbd 重启，连接断开是正常的。
+                    }
                 }
                 return waitForTcpipPort(host, tcpipPort)
-            } catch (_: java.io.EOFException) {
-                StellarSettings.setWirelessTrusted(true)
-                if (waitForTcpipPort(host, tcpipPort)) return true
             } catch (e: SSLException) {
                 Log.w(TAG, "无线调试密钥未授权，停止 TCP/IP 准备", e)
                 throw AdbAuthRequiredException(e)
             } catch (e: SocketTimeoutException) {
                 Log.w(TAG, "ADB 握手超时，停止 TCP/IP 准备以避免重复弹窗", e)
+                throw AdbAuthRequiredException(e)
+            } catch (e: java.io.EOFException) {
+                Log.w(TAG, "ADB 握手被服务端关闭，停止 TCP/IP 准备", e)
                 throw AdbAuthRequiredException(e)
             } catch (e: Exception) {
                 Log.w(TAG, "ADB TCP/IP prepare attempt ${attempt + 1}/$maxRetries failed", e)
