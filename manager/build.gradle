@@ -90,7 +90,12 @@ android {
 
     packagingOptions {
         resources {
-            excludes += ['/META-INF/**']
+            excludes += [
+                    '/META-INF/**',
+                    'DebugProbesKt.bin',
+                    'kotlin-tooling-metadata.json',
+                    '**/*.kotlin_metadata'
+            ]
         }
         jniLibs {
             useLegacyPackaging = true

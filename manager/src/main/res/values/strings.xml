@@ -202,6 +202,9 @@
     <string name="log_retention_forever">Forever</string>
     <string name="log_report_level">Report level</string>
     <string name="log_report_level_desc">Logs at or above this level are saved to the local log history.</string>
+    <string name="developer_options">Developer options</string>
+    <string name="developer_options_subtitle">Open system developer options or the About phone page</string>
+    <string name="enable_developer_options_hint">Developer options are not enabled yet. Tap “Build number” 7 times on the About phone page to enable them.</string>
 
     <!-- Terminal Screen -->
     <string name="mode_click_execute">Manual Run</string>

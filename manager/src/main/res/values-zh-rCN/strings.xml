@@ -201,6 +201,9 @@
     <string name="log_retention_forever">永久</string>
     <string name="log_report_level">报错级别</string>
     <string name="log_report_level_desc">达到该级别的日志会保存到本地日志记录中。</string>
+    <string name="developer_options">开发者选项</string>
+    <string name="developer_options_subtitle">跳转系统开发者选项或「关于手机」页面</string>
+    <string name="enable_developer_options_hint">开发者选项尚未开启，请在「关于手机」中连续点击版本号 7 次后再试。</string>
 
     <!-- Terminal Screen -->
     <string name="mode_click_execute">点击执行</string>

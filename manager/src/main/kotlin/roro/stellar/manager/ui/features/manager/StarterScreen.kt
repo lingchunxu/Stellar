@@ -71,6 +71,7 @@ import roro.stellar.manager.StellarSettings
 import roro.stellar.manager.ui.navigation.components.FixedTopAppBar
 import roro.stellar.manager.ui.theme.AppShape
 import roro.stellar.manager.ui.theme.AppSpacing
+import roro.stellar.manager.util.DeveloperOptions
 import roro.stellar.manager.util.EnvironmentUtils
 import java.net.SocketTimeoutException
 import javax.net.ssl.SSLException
@@ -373,18 +374,7 @@ private fun StepActionContent(
                     }
                 } else {
                     Button(
-                        onClick = {
-                            try {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).apply {
-                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                        putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
-                                    }
-                                )
-                            } catch (_: ActivityNotFoundException) {
-                                Toast.makeText(context, context.getString(R.string.cannot_open_dev_options), Toast.LENGTH_SHORT).show()
-                            }
-                        },
+                        onClick = { DeveloperOptions.open(context) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = AppShape.shapes.cardMedium
                     ) {
@@ -468,18 +458,7 @@ private fun StepActionContent(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
                 Button(
-                    onClick = {
-                        try {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).apply {
-                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                                    putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
-                                }
-                            )
-                        } catch (_: ActivityNotFoundException) {
-                            Toast.makeText(context, context.getString(R.string.cannot_open_dev_options), Toast.LENGTH_SHORT).show()
-                        }
-                    },
+                    onClick = { DeveloperOptions.open(context) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = AppShape.shapes.cardMedium
                 ) {
@@ -934,8 +913,14 @@ internal class StarterViewModel(
             Manifest.permission.WRITE_SECURE_SETTINGS
         ) == PackageManager.PERMISSION_GRANTED
 
-    fun canEnableWirelessDebuggingDirectly(): Boolean =
-        canWriteSecureSettings && isWifiConnected()
+    fun canEnableWirelessDebuggingDirectly(): Boolean {
+        if (!canWriteSecureSettings) return false
+        if (isWifiConnected()) return true
+        // 之前开启过无线调试或保存过端口时，直接在当前流程内开启/继续，
+        // 不跳转到系统开发者选项页面（端口可达性在 IO 线程中再判断）。
+        if (Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", 0) == 1) return true
+        return StellarSettings.getWirelessEndpoint() != null
+    }
 
     private fun isWifiConnected(): Boolean {
         val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
@@ -1068,9 +1053,8 @@ internal class StarterViewModel(
 
     private fun updateStep(index: Int, status: StepStatus, description: String, needsUserAction: Boolean = false) {
         viewModelScope.launch {
-            if (status == StepStatus.RUNNING || status == StepStatus.COMPLETED) {
-                delay(300.milliseconds)
-            }
+            // State changes are applied immediately; Compose animations handle
+            // the visual transition, so no artificial delay is needed here.
             val currentSteps = _steps.value.toMutableList()
             if (index in currentSteps.indices) {
                 currentSteps[index] = currentSteps[index].copy(
@@ -1132,20 +1116,33 @@ internal class StarterViewModel(
 
             try {
                 val cr = context.contentResolver
-                if (Settings.Global.getInt(cr, Settings.Global.ADB_ENABLED, 0) != 1) {
-                    Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 1)
-                }
-                if (Settings.Global.getLong(cr, "adb_allowed_connection_time", 0L) != 0L) {
-                    Settings.Global.putLong(cr, "adb_allowed_connection_time", 0L)
-                }
-                // 已开启时不要重复写入，避免 adbd 重启换端口。
-                if (Settings.Global.getInt(cr, "adb_wifi_enabled", 0) != 1) {
-                    Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
+                val saved = StellarSettings.getWirelessEndpoint()
+                val savedReachable = saved != null &&
+                    adbWirelessHelper.isPortReachable(saved.first, saved.second)
+                val systemPort = EnvironmentUtils.getAdbTcpPort()
+                val systemReachable = systemPort in 1..65535 &&
+                    adbWirelessHelper.isPortReachable("127.0.0.1", systemPort)
+                val hasReachablePort = savedReachable || systemReachable
+
+                // 已有可用端口（如之前切到的 1988 端口）时直接复用，
+                // 不需要连接 Wi-Fi，也不改写无线调试开关，避免 adbd 重启换端口。
+                if (!hasReachablePort) {
+                    if (Settings.Global.getInt(cr, Settings.Global.ADB_ENABLED, 0) != 1) {
+                        Settings.Global.putInt(cr, Settings.Global.ADB_ENABLED, 1)
+                    }
+                    if (Settings.Global.getLong(cr, "adb_allowed_connection_time", 0L) != 0L) {
+                        Settings.Global.putLong(cr, "adb_allowed_connection_time", 0L)
+                    }
+                    // 已开启时不要重复写入，避免 adbd 重启换端口。
+                    if (Settings.Global.getInt(cr, "adb_wifi_enabled", 0) != 1) {
+                        Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
+                    }
                 }
 
                 launch(Dispatchers.Main) {
                     updateStep(stepIndex, StepStatus.COMPLETED, context.getString(R.string.already_enabled_continue))
-                    delay(1000L.milliseconds)
+                    // 已有可用端口时无需等待 adbd 重启，直接继续连接。
+                    delay(if (hasReachablePort) 150L.milliseconds else 1000L.milliseconds)
                     continueAfterSetup()
                 }
             } catch (e: Throwable) {

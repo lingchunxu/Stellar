@@ -40,6 +40,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Subject
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
@@ -125,6 +126,7 @@ import roro.stellar.manager.ui.theme.StartPage
 import roro.stellar.manager.ui.theme.ThemeMode
 import roro.stellar.manager.ui.theme.ThemePreferences
 import roro.stellar.manager.util.EnvironmentUtils
+import roro.stellar.manager.util.DeveloperOptions
 import roro.stellar.manager.util.BackgroundVisibilityUtils
 import roro.stellar.manager.util.PortBlacklistUtils
 import roro.stellar.manager.util.UserHandleCompat
@@ -750,6 +752,15 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            item(span = { GridItemSpan(gridColumns) }) {
+                SettingsClickableCard(
+                    icon = Icons.Default.Build,
+                    title = stringResource(R.string.developer_options),
+                    subtitle = stringResource(R.string.developer_options_subtitle),
+                    onClick = { DeveloperOptions.open(context) }
+                )
             }
 
             item(span = { GridItemSpan(gridColumns) }) {

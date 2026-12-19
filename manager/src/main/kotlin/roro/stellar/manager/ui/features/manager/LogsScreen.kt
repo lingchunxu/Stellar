@@ -115,18 +115,9 @@ internal fun LogsScreen(
 
     val filteredLogs = remember(logs, selectedLevels, searchQuery) {
         logs.filter { row ->
-            val log = row.line
-            val level = when {
-                log.contains(" E/") -> "E"
-                log.contains(" W/") -> "W"
-                log.contains(" I/") -> "I"
-                log.contains(" D/") -> "D"
-                log.contains(" V/") -> "V"
-                else -> "?"
-            }
-            val levelMatch = level in selectedLevels || level == "?"
+            val levelMatch = row.level in selectedLevels || row.level == "?"
             val searchMatch = searchQuery.isEmpty() ||
-                log.contains(searchQuery, ignoreCase = true)
+                row.line.contains(searchQuery, ignoreCase = true)
             levelMatch && searchMatch
         }
     }
@@ -236,6 +227,11 @@ internal fun LogsScreen(
                     withContext(Dispatchers.IO) { Stellar.getLogs().toServiceLogRows() }
                 }.getOrNull() ?: continue
                 val previous = allServiceLogs
+                if (previous != null && previous.size == latest.size &&
+                    previous.firstOrNull()?.key == latest.firstOrNull()?.key) {
+                    // No new records; skip recomposition entirely.
+                    continue
+                }
                 val addedCount = previous?.firstOrNull()?.key?.let { previousFirstKey ->
                     latest.indexOfFirst { it.key == previousFirstKey }.coerceAtLeast(0)
                 } ?: (latest.size - logs.size).coerceAtLeast(0)
@@ -307,7 +303,7 @@ internal fun LogsScreen(
                         filteredLogs.isEmpty() -> EmptyLogsView()
                         else -> LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                             itemsIndexed(filteredLogs, key = { _, row -> row.key }) { _, row ->
-                                LogItem(log = row.line, modifier = Modifier.animateItem())
+                                LogItem(row = row, modifier = Modifier.animateItem())
                             }
                             if (isLoadingMore) {
                                 item { LoadingMoreView() }
@@ -419,7 +415,7 @@ private fun LogsContent(
             filteredLogs.isEmpty() -> EmptyLogsView()
             else -> LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 itemsIndexed(filteredLogs, key = { _, row -> row.key }) { _, row ->
-                    LogItem(log = row.line, modifier = Modifier.animateItem())
+                    LogItem(row = row, modifier = Modifier.animateItem())
                 }
                 if (isLoadingMore) {
                     item { LoadingMoreView() }
@@ -622,10 +618,9 @@ private fun LogFilterBarVertical(
 }
 
 @Composable
-private fun LogItem(log: String, modifier: Modifier = Modifier) {
-    val level = parseLogLevel(log)
-    val parts = parseLogEntry(log)
-    val levelColor = getLevelColor(level)
+private fun LogItem(row: LogRow, modifier: Modifier = Modifier) {
+    val parts = row.parts
+    val levelColor = getLevelColor(row.level)
 
     Surface(
         modifier = modifier
@@ -708,7 +703,12 @@ private fun getLevelColor(level: String): Color = when (level) {
 
 private val LOG_ENTRY_REGEX = Regex("""^(\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) [VDIWEA]/([^:]+): (.*)$""")
 
-private data class LogRow(val key: String, val line: String)
+private data class LogRow(
+    val key: String,
+    val line: String,
+    val level: String = parseLogLevel(line),
+    val parts: LogParts = parseLogEntry(line)
+)
 
 private fun List<String>.toServiceLogRows(): List<LogRow> {
     val occurrences = mutableMapOf<String, Int>()
