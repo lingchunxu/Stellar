@@ -18,6 +18,8 @@ class StellarConfig {
     var logRetentionHours: Int = 168
     @SerializedName("logReportLevel")
     var logReportLevel: Int = 6
+    @SerializedName("adbTcpPort")
+    var adbTcpPort: Int = 0
 
     class PackageEntry {
         @SerializedName("packages")

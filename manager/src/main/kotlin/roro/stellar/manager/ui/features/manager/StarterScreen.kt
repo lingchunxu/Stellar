@@ -71,6 +71,7 @@ import roro.stellar.manager.StellarSettings
 import roro.stellar.manager.ui.navigation.components.FixedTopAppBar
 import roro.stellar.manager.ui.theme.AppShape
 import roro.stellar.manager.ui.theme.AppSpacing
+import roro.stellar.manager.util.AdbPortPersistence
 import roro.stellar.manager.util.DeveloperOptions
 import roro.stellar.manager.util.EnvironmentUtils
 import java.net.SocketTimeoutException
@@ -1141,6 +1142,15 @@ internal class StarterViewModel(
                     }
                 }
 
+                val persistPort = when {
+                    savedReachable -> saved!!.second
+                    systemReachable -> systemPort
+                    else -> StellarSettings.getPreferences()
+                        .getString(StellarSettings.TCPIP_PORT, "")?.toIntOrNull()
+                }
+                if (persistPort != null && persistPort in 1..65535) {
+                    launch(Dispatchers.IO) { AdbPortPersistence.persistIfNeeded(persistPort) }
+                }
                 launch(Dispatchers.Main) {
                     updateStep(stepIndex, StepStatus.COMPLETED, context.getString(R.string.already_enabled_continue))
                     // 已有可用端口时无需等待 adbd 重启，直接继续连接。
@@ -1279,6 +1289,8 @@ internal class StarterViewModel(
             if (detected != null) {
                 detectedHost = detected.first
                 detectedPort = detected.second
+                // 记住该端口，确保重启后 adbd 也能直接监听它，无需先连 Wi-Fi。
+                launch(Dispatchers.IO) { AdbPortPersistence.persistIfNeeded(detected.second) }
                 launch(Dispatchers.Main) {
                     updateStep(0, StepStatus.COMPLETED, context.getString(R.string.port_available, detected.second))
                     if (trusted) {
@@ -1516,6 +1528,7 @@ internal class StarterViewModel(
                 Log.i(AppConstants.TAG, "端口已在后台切换到 $newPort")
                 detectedPort = newPort
                 StellarSettings.setWirelessEndpoint(host, newPort)
+                viewModelScope.launch(Dispatchers.IO) { AdbPortPersistence.persistIfNeeded(newPort) }
             }
         )
     }

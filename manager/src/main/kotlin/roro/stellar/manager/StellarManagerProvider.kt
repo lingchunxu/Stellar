@@ -42,6 +42,8 @@ class StellarManagerProvider : StellarProvider() {
                 }
                 if (!hasLogRetention) config.logRetentionHours = StellarSettings.getLogRetentionHours()
                 if (!hasLogLevel) config.logReportLevel = StellarSettings.getLogReportLevel()
+                config.adbTcpPort = StellarSettings.getPreferences()
+                    .getString(StellarSettings.TCPIP_PORT, "")?.toIntOrNull() ?: 0
                 return Bundle().apply { putString(KEY_CONFIG_JSON, GSON.toJson(config)) }
             }
             METHOD_SAVE_CONFIG -> {
@@ -53,6 +55,7 @@ class StellarManagerProvider : StellarProvider() {
                     ConfigEntity(KEY_DAEMON_ENABLED, config.daemonEnabled.toString()),
                     ConfigEntity(KEY_LOG_RETENTION_HOURS, config.logRetentionHours.toString()),
                     ConfigEntity(KEY_LOG_REPORT_LEVEL, config.logReportLevel.toString()),
+                    ConfigEntity(KEY_ADB_TCP_PORT, config.adbTcpPort.toString()),
                     ConfigEntity(KEY_PACKAGES_JSON, GSON.toJson(config.packages))
                 ))
                 return Bundle()
@@ -102,6 +105,7 @@ class StellarManagerProvider : StellarProvider() {
         const val KEY_LOGS = "logs"
         const val KEY_LOG_RETENTION_HOURS = "logRetentionHours"
         const val KEY_LOG_REPORT_LEVEL = "logReportLevel"
+        const val KEY_ADB_TCP_PORT = "adbTcpPort"
 
         private fun parseLogLevel(line: String): Int = when {
             line.contains(" V/") -> 2

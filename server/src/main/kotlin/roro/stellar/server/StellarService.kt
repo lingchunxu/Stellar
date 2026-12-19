@@ -78,6 +78,7 @@ class StellarService : IStellarService.Stub() {
             LOGGER.i("初始化配置管理器...")
             configManager = ConfigManager()
             Logger.configure(configManager.getLogRetentionHours(), configManager.getLogReportLevel())
+            persistAdbTcpPort(configManager.getAdbTcpPort())
             clientManager = ClientManager(configManager)
             userServiceManager = UserServiceManager()
 
@@ -606,6 +607,17 @@ class StellarService : IStellarService.Stub() {
             java.io.File("/proc/$pid").exists()
         } catch (_: Exception) {
             false
+        }
+    }
+
+    private fun persistAdbTcpPort(port: Int) {
+        if (port !in 1..65535) return
+        try {
+            // 让 adbd 在下次开机时直接监听该端口，无需先连接 Wi-Fi 开启无线调试。
+            android.os.SystemProperties.set("persist.adb.tcp.port", port.toString())
+            LOGGER.i("已设置开机 ADB 端口: $port")
+        } catch (e: Throwable) {
+            LOGGER.w(e, "设置 persist.adb.tcp.port 失败")
         }
     }
 

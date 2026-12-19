@@ -343,6 +343,12 @@ class ConfigManager {
         }
     }
 
+    fun getAdbTcpPort(): Int {
+        synchronized(this) {
+            return config.adbTcpPort
+        }
+    }
+
     fun getLogRetentionHours(): Int {
         synchronized(this) {
             return config.logRetentionHours

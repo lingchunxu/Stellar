@@ -126,6 +126,7 @@ import roro.stellar.manager.ui.theme.StartPage
 import roro.stellar.manager.ui.theme.ThemeMode
 import roro.stellar.manager.ui.theme.ThemePreferences
 import roro.stellar.manager.util.EnvironmentUtils
+import roro.stellar.manager.util.AdbPortPersistence
 import roro.stellar.manager.util.DeveloperOptions
 import roro.stellar.manager.util.BackgroundVisibilityUtils
 import roro.stellar.manager.util.PortBlacklistUtils
@@ -738,6 +739,9 @@ fun SettingsScreen(
 
                                         preferences.edit {
                                             putString(TCPIP_PORT, tcpipPort)
+                                        }
+                                        scope.launch(Dispatchers.IO) {
+                                            AdbPortPersistence.persistIfNeeded(port)
                                         }
                                         Toast.makeText(context, context.getString(R.string.port_set_to, tcpipPort), Toast.LENGTH_SHORT).show()
                                     },
