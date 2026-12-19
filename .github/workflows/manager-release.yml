@@ -26,6 +26,14 @@ jobs:
           distribution: temurin
           cache: gradle
 
+      - name: Setup Rust (native components)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Test Rust native components
+        run: cargo test --manifest-path rust/Cargo.toml --locked
+
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:

@@ -7,6 +7,7 @@ on:
       - 'manager/**'
       - 'server/**'
       - 'api/**'
+      - 'rust/**'
       - '*.gradle'
   pull_request:
     branches: [ master, main, develop ]
@@ -30,12 +31,12 @@ jobs:
         distribution: 'temurin'
         cache: gradle
 
-    - name: 设置 Rust（日志核心）
+    - name: 设置 Rust（原生组件）
       uses: dtolnay/rust-toolchain@stable
       with:
         targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
 
-    - name: 测试 Rust 日志核心
+    - name: 测试 Rust 原生组件
       run: cargo test --manifest-path rust/Cargo.toml --locked
         
     - name: 授予 gradlew 执行权限

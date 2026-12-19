@@ -1,0 +1,13 @@
+[package]
+name = "stellar-adb"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Rust JNI for Stellar's ADB pairing crypto (libadb.so)"
+
+[lib]
+name = "adb"
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = "0.21"

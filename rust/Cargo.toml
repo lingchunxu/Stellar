@@ -1,5 +1,12 @@
 [workspace]
-members = ["stellar-log"]
+members = [
+    "stellar-log",
+    "stellar-starter",
+    "stellar-chid",
+    "stellar-rish",
+    "stellar-adb",
+    "stellar-core",
+]
 resolver = "2"
 
 [workspace.package]

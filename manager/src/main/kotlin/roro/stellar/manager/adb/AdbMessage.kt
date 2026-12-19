@@ -8,8 +8,7 @@ import roro.stellar.manager.adb.AdbProtocol.A_OPEN
 import roro.stellar.manager.adb.AdbProtocol.A_STLS
 import roro.stellar.manager.adb.AdbProtocol.A_SYNC
 import roro.stellar.manager.adb.AdbProtocol.A_WRTE
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import roro.stellar.manager.nativecore.StellarNative
 
 class AdbMessage(
         val command: Int,
@@ -36,28 +35,15 @@ class AdbMessage(
             (command.toLong() xor 0xFFFFFFFF).toInt(),
             data)
 
-    fun validate(): Boolean =
-        command == magic xor -0x1 && (data_length == 0 || crc32(data) == data_crc32)
+    fun validate(): Boolean = StellarNative.adbValidateMessage(
+        command, data_length, data_crc32, magic, data
+    )
 
     fun validateOrThrow() {
         if (!validate()) throw IllegalArgumentException("错误的消息 ${toStringShort()}")
     }
 
-    fun toByteArray(): ByteArray {
-        val length = HEADER_LENGTH + (data?.size ?: 0)
-        return ByteBuffer.allocate(length).apply {
-            order(ByteOrder.LITTLE_ENDIAN)
-            putInt(command)
-            putInt(arg0)
-            putInt(arg1)
-            putInt(data_length)
-            putInt(data_crc32)
-            putInt(magic)
-            if (data != null) {
-                put(data)
-            }
-        }.array()
-    }
+    fun toByteArray(): ByteArray = StellarNative.adbEncodeMessage(command, arg0, arg1, data)
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
@@ -111,8 +97,7 @@ class AdbMessage(
 
         const val HEADER_LENGTH = 24
 
-        private fun crc32(data: ByteArray?): Int =
-            data?.sumOf { if (it >= 0) it.toInt() else it + 256 } ?: 0
+        private fun crc32(data: ByteArray?): Int = StellarNative.adbChecksum(data)
     }
 }
 

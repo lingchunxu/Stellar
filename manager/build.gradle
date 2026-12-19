@@ -31,13 +31,6 @@ android {
         ndk {
             abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
         }
-
-        externalNativeBuild {
-            cmake {
-                arguments '-DANDROID_STL=none'
-                abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
-            }
-        }
     }
 
     buildFeatures {
@@ -81,13 +74,6 @@ android {
         }
     }
 
-    externalNativeBuild {
-        cmake {
-            path 'src/main/jni/CMakeLists.txt'
-            version = "3.22.1+"
-        }
-    }
-
     packagingOptions {
         resources {
             excludes += [
@@ -113,20 +99,22 @@ android {
     }
 }
 
-def rustLogTargets = [
-        'arm64-v8a'  : ['aarch64-linux-android', 'aarch64-linux-android', 'aarch64', 'aarch64-linux-android24-clang'],
-        'armeabi-v7a': ['armv7-linux-androideabi', 'arm-linux-androideabi', 'arm', 'armv7a-linux-androideabi24-clang'],
-        'x86'        : ['i686-linux-android', 'i686-linux-android', 'i386', 'i686-linux-android24-clang'],
-        'x86_64'     : ['x86_64-linux-android', 'x86_64-linux-android', 'x86_64', 'x86_64-linux-android24-clang']
+configurations {
+    // BoringSSL static library used by the Rust ADB pairing crate.
+    rustCrypto
+}
+
+def rustTargets = [
+        'arm64-v8a'  : ['aarch64-linux-android', 'aarch64-linux-android24-clang'],
+        'armeabi-v7a': ['armv7-linux-androideabi', 'armv7a-linux-androideabi24-clang'],
+        'x86'        : ['i686-linux-android', 'i686-linux-android24-clang'],
+        'x86_64'     : ['x86_64-linux-android', 'x86_64-linux-android24-clang']
 ]
 
-def buildRustLog = tasks.register('buildRustLog') {
+def buildRustNative = tasks.register('buildRustNative') {
     group = 'build'
-    description = 'Builds the Rust log core for installed Android Rust targets'
-    inputs.dir rootProject.file('rust/stellar-log/src')
-    inputs.file rootProject.file('rust/stellar-log/Cargo.toml')
-    inputs.file rootProject.file('rust/Cargo.toml')
-    inputs.file rootProject.file('rust/Cargo.lock')
+    description = 'Builds all Stellar Rust native components for installed Android Rust targets'
+    inputs.dir rootProject.file('rust')
     outputs.dir rustJniOutDir
     outputs.upToDateWhen { false }
 
@@ -148,71 +136,70 @@ def buildRustLog = tasks.register('buildRustLog') {
             os.toString().trim()
         }
         if (!sysroot) {
-            logger.warn('Rust log core skipped: cargo/rustc not found')
+            logger.warn('Rust native components skipped: cargo/rustc not found')
             return
         }
-        def hostTriple = new ByteArrayOutputStream().withStream { os ->
-            try {
-                execOps.exec {
-                    commandLine rustc, '-vV'
-                    standardOutput = os
-                    ignoreExitValue = true
-                }
-            } catch (Throwable ignored) {
-            }
-            (os.toString() =~ /host:\s*(\S+)/).with { it.find() ? it.group(1) : '' }
-        }
-        def rustLld = hostTriple ? new File(sysroot, "lib/rustlib/${hostTriple}/bin/rust-lld") : null
         def ndkDir = project.android.ndkDirectory
         def prebuiltRoot = new File(ndkDir, 'toolchains/llvm/prebuilt')
         def hostDir = prebuiltRoot.listFiles()?.find { it.isDirectory() }
         if (hostDir == null) {
-            logger.warn('Rust log core skipped: NDK LLVM prebuilt not found')
+            logger.warn('Rust native components skipped: NDK LLVM prebuilt not found')
             return
         }
-        def ndkSysroot = new File(hostDir, 'sysroot')
-        def clangVersionDir = new File(hostDir, 'lib/clang').listFiles()?.find { it.isDirectory() }
-        rustLogTargets.each { abi, cfg ->
+
+        // Extract the BoringSSL prefab static libraries from the resolved AAR.
+        def boringsslAar = configurations.rustCrypto.files.find { it.name.endsWith('.aar') }
+        if (boringsslAar == null) {
+            throw new GradleException('BoringSSL AAR not resolved for Rust native components')
+        }
+        def boringsslPrefab = file("$buildDir/rustPrefab/boringssl")
+        delete(boringsslPrefab)
+        copy {
+            from zipTree(boringsslAar)
+            include 'prefab/modules/crypto_static/libs/android.*/libcrypto_static.a'
+            into boringsslPrefab
+        }
+
+        rustTargets.each { abi, cfg ->
             def triple = cfg[0]
-            def sysrootTriple = cfg[1]
-            def llvmArch = cfg[2]
-            def clang = cfg[3]
+            def clang = cfg[1]
             if (!new File(sysroot, "lib/rustlib/${triple}/lib").exists()) {
-                logger.lifecycle("Rust log core: skip ${abi} (target ${triple} not installed)")
+                logger.lifecycle("Rust native components: skip ${abi} (target ${triple} not installed)")
                 return
             }
             def ndkClang = new File(hostDir, "bin/${clang}")
             if (!ndkClang.exists()) {
-                logger.warn("Rust log core: linker missing for ${abi}: ${ndkClang}")
+                logger.warn("Rust native components: linker missing for ${abi}: ${ndkClang}")
                 return
             }
-            def useRustLld = rustLld != null && rustLld.exists()
-            def linker = useRustLld ? rustLld : ndkClang
-            def rustflags = ''
-            if (useRustLld) {
-                def clangLib = clangVersionDir ? new File(clangVersionDir, "lib/linux/${llvmArch}") : null
-                def nativeDirs = [
-                        new File(ndkSysroot, "usr/lib/${sysrootTriple}/24"),
-                        new File(ndkSysroot, "usr/lib/${sysrootTriple}")
-                ]
-                if (clangLib != null && clangLib.exists()) nativeDirs.add(clangLib)
-                rustflags = nativeDirs.findAll { it.exists() }.collect { "-L native=${it.absolutePath}" }.join(' ')
-            }
+            def cryptoDir = file("${boringsslPrefab}/prefab/modules/crypto_static/libs/android.${abi}")
+            def rustflags = "-L native=${cryptoDir.absolutePath}"
             execOps.exec {
-                commandLine cargo, 'build', '--release', '--locked',
-                        '--manifest-path', rootProject.file('rust/stellar-log/Cargo.toml').absolutePath,
+                commandLine cargo, 'build', '--release', '--locked', '--workspace',
+                        '--manifest-path', rootProject.file('rust/Cargo.toml').absolutePath,
                         '--target', triple,
                         '--target-dir', file("$buildDir/rust").absolutePath
                 environment 'PATH', "${cargoDir ? cargoDir + ':' : ''}${System.getenv('PATH') ?: ''}"
-                environment "CARGO_TARGET_${triple.toUpperCase().replace('-', '_')}_LINKER", linker.absolutePath
-                if (rustflags) {
-                    def existing = System.getenv('RUSTFLAGS') ?: ''
-                    environment 'RUSTFLAGS', (existing ? existing + ' ' : '') + rustflags
-                }
+                environment "CARGO_TARGET_${triple.toUpperCase().replace('-', '_')}_LINKER", ndkClang.absolutePath
+                environment 'RUSTFLAGS', rustflags
+            }
+
+            def releaseDir = file("$buildDir/rust/${triple}/release")
+            def abiOutDir = file("$rustJniOutDir/${abi}")
+            copy {
+                from releaseDir
+                into abiOutDir
+                include 'libstellar_log.so', 'libadb.so', 'librish.so', 'libstellar_core.so'
             }
             copy {
-                from file("$buildDir/rust/${triple}/release/libstellar_log.so")
-                into file("$rustJniOutDir/${abi}")
+                from file("${releaseDir}/stellar-starter")
+                into abiOutDir
+                rename { 'libstellar.so' }
+            }
+            copy {
+                from file("${releaseDir}/stellar-chid")
+                into abiOutDir
+                rename { 'libchid.so' }
             }
         }
     }
@@ -220,7 +207,7 @@ def buildRustLog = tasks.register('buildRustLog') {
 
 tasks.configureEach { task ->
     if (task.name == 'preBuild') {
-        task.dependsOn(buildRustLog)
+        task.dependsOn(buildRustNative)
     }
 }
 
@@ -280,6 +267,8 @@ configurations.configureEach {
     exclude group: 'androidx.profileinstaller', module: 'profileinstaller'
 }
 dependencies {
+    rustCrypto managerLibs.boringssl
+
     implementation managerLibs.bundles.kotlinxCoroutines
 
     implementation project(':server')

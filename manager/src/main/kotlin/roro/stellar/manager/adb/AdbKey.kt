@@ -13,11 +13,10 @@ import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
 import org.bouncycastle.cert.X509v3CertificateBuilder
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
+import roro.stellar.manager.nativecore.StellarNative
 import java.io.ByteArrayInputStream
 import java.math.BigInteger
 import java.net.Socket
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.security.*
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
@@ -98,7 +97,7 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
     }
 
     val adbPublicKey: ByteArray by lazy {
-        publicKey.adbEncoded(name)
+        StellarNative.adbEncodePublicKey(publicKey.modulus.toByteArray(), publicKey.publicExponent.toInt(), name)
     }
 
     private fun getOrCreateEncryptionKey(): Key? {
@@ -268,42 +267,3 @@ class PreferenceAdbKeyStore(private val preference: SharedPreferences) : AdbKeyS
         return Base64.decode(preference.getString(preferenceKey, null), Base64.NO_WRAP)
     }
 }
-
-const val ANDROID_PUBKEY_MODULUS_SIZE = 2048 / 8
-const val ANDROID_PUBKEY_MODULUS_SIZE_WORDS = ANDROID_PUBKEY_MODULUS_SIZE / 4
-const val RSAPublicKey_Size = 524
-
-private fun BigInteger.toAdbEncoded(): IntArray {
-    val endcoded = IntArray(ANDROID_PUBKEY_MODULUS_SIZE_WORDS)
-    val r32 = BigInteger.ZERO.setBit(32)
-
-    var tmp = this.add(BigInteger.ZERO)
-    for (i in 0 until ANDROID_PUBKEY_MODULUS_SIZE_WORDS) {
-        val out = tmp.divideAndRemainder(r32)
-        tmp = out[0]
-        endcoded[i] = out[1].toInt()
-    }
-    return endcoded
-}
-
-private fun RSAPublicKey.adbEncoded(name: String): ByteArray {
-    val r32 = BigInteger.ZERO.setBit(32)
-    val n0inv = modulus.remainder(r32).modInverse(r32).negate()
-    val r = BigInteger.ZERO.setBit(ANDROID_PUBKEY_MODULUS_SIZE * 8)
-    val rr = r.modPow(BigInteger.valueOf(2), modulus)
-
-    val buffer = ByteBuffer.allocate(RSAPublicKey_Size).order(ByteOrder.LITTLE_ENDIAN)
-    buffer.putInt(ANDROID_PUBKEY_MODULUS_SIZE_WORDS)
-    buffer.putInt(n0inv.toInt())
-    modulus.toAdbEncoded().forEach { buffer.putInt(it) }
-    rr.toAdbEncoded().forEach { buffer.putInt(it) }
-    buffer.putInt(publicExponent.toInt())
-
-    val base64Bytes = Base64.encode(buffer.array(), Base64.NO_WRAP)
-    val nameBytes = " $name\u0000".toByteArray()
-    val bytes = ByteArray(base64Bytes.size + nameBytes.size)
-    base64Bytes.copyInto(bytes)
-    nameBytes.copyInto(bytes, base64Bytes.size)
-    return bytes
-}
-

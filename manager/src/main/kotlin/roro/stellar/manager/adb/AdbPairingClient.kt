@@ -4,6 +4,7 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.RequiresApi
 import com.android.org.conscrypt.Conscrypt
+import roro.stellar.manager.nativecore.StellarNative
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -75,11 +76,7 @@ private class PairingPacketHeader(
     }
 
     fun writeTo(buffer: ByteBuffer) {
-        buffer.run {
-            put(version)
-            put(type)
-            putInt(payload)
-        }
+        buffer.put(StellarNative.pairingEncodeHeader(version.toInt(), type.toInt(), payload))
 
         Log.d(TAG, "写入配对包头 ${toStringShort()}")
     }
@@ -91,9 +88,13 @@ private class PairingPacketHeader(
     companion object {
 
         fun readFrom(buffer: ByteBuffer): PairingPacketHeader? {
-            val version = buffer.get()
-            val type = buffer.get()
-            val payload = buffer.int
+            val rawHeader = ByteArray(kPairingPacketHeaderSize)
+            buffer.get(rawHeader)
+            val fields = StellarNative.pairingDecodeHeader(rawHeader)
+            if (fields.size < 3) return null
+            val version = fields[0].toByte()
+            val type = fields[1].toByte()
+            val payload = fields[2]
 
             if (version !in kMinSupportedKeyHeaderVersion..kMaxSupportedKeyHeaderVersion) {
                 Log.e(TAG, "配对包头版本不匹配 (我们=$kCurrentKeyHeaderVersion 对方=${version})")

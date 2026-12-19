@@ -1,0 +1,17 @@
+[package]
+name = "stellar-starter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Rust replacement for Stellar's native starter (libstellar.so)"
+
+[[bin]]
+name = "stellar-starter"
+path = "src/main.rs"
+
+[features]
+# Mirrors the old CMake Debug build which enabled JDWP for the server.
+debuggable = []
+
+[dependencies]
+libc = "0.2"

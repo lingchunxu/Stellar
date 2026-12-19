@@ -4,7 +4,7 @@
 
 ## 项目概述
 
-Stellar 是 Shizuku 的深度定制分支，通过 ADB 或 Root 权限为应用提供系统级 API 框架。业务代码主要使用 Kotlin，包含 JNI 原生组件，并内置 Shizuku 兼容层。
+Stellar 是 Shizuku 的深度定制分支，通过 ADB 或 Root 权限为应用提供系统级 API 框架。业务代码主要使用 Kotlin，原生组件使用 Rust（`rust/` workspace），并内置 Shizuku 兼容层。
 
 ## 构建命令
 
@@ -73,7 +73,7 @@ shizuku/     → Shizuku 兼容层
 - 当前广播自启动仅监听 `BOOT_COMPLETED`，不再依赖 `LOCKED_BOOT_COMPLETED`
 - 后台拉起路径依赖 `StellarSettings.LaunchMethod`，会按上次成功启动方式在 Root / ADB 之间选择
 - `LaunchMethod.UNKNOWN` 当前保留兼容回退，优先尝试 Root，失败后再尝试 ADB
-- JNI 层：`src/main/jni/` 包含 starter（服务启动器）、chid（降权工具）、adb_pairing、rish 等 native 组件
+- Native 层已全部迁移到 Rust（`rust/`）：`stellar-starter`（libstellar.so 服务启动器）、`stellar-chid`（libchid.so 降权工具）、`stellar-adb`（libadb.so ADB 配对加密）、`stellar-rish`（librish.so JNI host）、`stellar-log`（libstellar_log.so 日志核心），由 `:manager:buildRustNative` 编译打包
 - 多语言：英语（默认）、简体中文、繁体中文（TW/HK）、法语、俄语、阿拉伯语、西班牙语
 
 ### Server 核心组件

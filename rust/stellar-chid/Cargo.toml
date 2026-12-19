@@ -1,0 +1,13 @@
+[package]
+name = "stellar-chid"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Rust replacement for Stellar's privilege-dropping helper (libchid.so)"
+
+[[bin]]
+name = "stellar-chid"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"

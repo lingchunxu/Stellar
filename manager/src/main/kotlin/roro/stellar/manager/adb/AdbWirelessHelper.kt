@@ -8,9 +8,8 @@ import roro.stellar.manager.AppConstants
 import roro.stellar.manager.StellarSettings
 import roro.stellar.manager.StellarSettings.TCPIP_PORT
 import roro.stellar.manager.StellarSettings.TCPIP_PORT_ENABLED
+import roro.stellar.manager.nativecore.StellarNative
 import roro.stellar.manager.startup.command.Starter
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.net.SocketTimeoutException
 import javax.net.ssl.SSLException
 
@@ -22,17 +21,8 @@ class AdbWirelessHelper {
      * 不会发送 ADB CNXN/STLS 握手，所以即使当前 ADB 密钥尚未授权，
      * 也不会触发系统的「允许无线调试」弹窗。
      */
-    fun isPortReachable(host: String, port: Int, timeoutMs: Int = 300): Boolean {
-        if (port !in 1..65535) return false
-        return try {
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(host, port), timeoutMs)
-            }
-            true
-        } catch (_: Throwable) {
-            false
-        }
-    }
+    fun isPortReachable(host: String, port: Int, timeoutMs: Int = 300): Boolean =
+        StellarNative.isPortReachable(host, port, timeoutMs)
 
     /**
      * 完整发起一次 ADB 握手来判断密钥是否已授权。
@@ -145,24 +135,14 @@ class AdbWirelessHelper {
         port: Int,
         timeoutMs: Long = 4000L
     ): Boolean {
-        val intervalMs = 150L
-        var elapsed = 0L
         Log.d(AppConstants.TAG, "等待 ADB 端口 ${host}:${port} 可用...")
-        while (elapsed < timeoutMs) {
-            try {
-                Socket().use { socket ->
-                    socket.connect(InetSocketAddress(host, port), 300)
-                    Log.i(AppConstants.TAG, "ADB 端口 ${host}:${port} 已可用")
-                    return true
-                }
-            } catch (e: Exception) {
-                Log.v(AppConstants.TAG, "端口 $port 尚未就绪 (已等待 ${elapsed}ms): ${e.message}")
-                Thread.sleep(intervalMs)
-                elapsed += intervalMs
-            }
+        val available = StellarNative.waitForPort(host, port, timeoutMs.toInt(), 150)
+        if (available) {
+            Log.i(AppConstants.TAG, "ADB 端口 ${host}:${port} 已可用")
+        } else {
+            Log.w(AppConstants.TAG, "等待 ADB 端口 ${host}:${port} 超时")
         }
-        Log.w(AppConstants.TAG, "等待 ADB 端口 ${host}:${port} 超时")
-        return false
+        return available
     }
 
     fun startStellarViaAdb(
@@ -279,16 +259,9 @@ class AdbWirelessHelper {
 
     fun shouldChangePort(currentPort: Int): Pair<Boolean, Int> {
         val portEnabled = StellarSettings.getPreferences().getBoolean(TCPIP_PORT_ENABLED, true)
-        if (!portEnabled) return false to -1
-
-        val portStr = StellarSettings.getPreferences().getString(TCPIP_PORT, "")
-        if (portStr.isNullOrEmpty()) return false to -1
-
-        return try {
-            val newPort = portStr.toInt()
-            (newPort != currentPort && newPort in 1..65535) to newPort
-        } catch (_: NumberFormatException) {
-            false to -1
-        }
+        val configuredPort = StellarSettings.getPreferences()
+            .getString(TCPIP_PORT, "")?.toIntOrNull() ?: 0
+        val newPort = StellarNative.resolveAdbPort(currentPort, configuredPort, portEnabled)
+        return (newPort > 0) to newPort
     }
 }

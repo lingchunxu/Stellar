@@ -20,8 +20,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import roro.stellar.manager.nativecore.StellarNative
 import javax.net.ssl.SSLSocket
 
 private const val TAG = "AdbClient"
@@ -207,17 +206,18 @@ class AdbClient(private val host: String, private val port: Int, private val key
     }
 
     private fun read(): AdbMessage {
-        val buffer = ByteBuffer.allocate(AdbMessage.HEADER_LENGTH).order(ByteOrder.LITTLE_ENDIAN)
+        val header = ByteArray(AdbMessage.HEADER_LENGTH)
+        inputStream.readFully(header, 0, AdbMessage.HEADER_LENGTH)
 
-        inputStream.readFully(buffer.array(), 0, 24)
+        val fields = StellarNative.adbDecodeHeader(header)
+        if (fields.size < 6) error("无效的 ADB 消息头")
+        val command = fields[0]
+        val arg0 = fields[1]
+        val arg1 = fields[2]
+        val dataLength = fields[3]
+        val checksum = fields[4]
+        val magic = fields[5]
 
-        val command = buffer.int
-        val arg0 = buffer.int
-        val arg1 = buffer.int
-        val dataLength = buffer.int
-        val checksum = buffer.int
-        val magic = buffer.int
-        
         val data: ByteArray?
         if (dataLength >= 0) {
             data = ByteArray(dataLength)
@@ -225,7 +225,7 @@ class AdbClient(private val host: String, private val port: Int, private val key
         } else {
             data = null
         }
-        
+
         val message = AdbMessage(command, arg0, arg1, dataLength, checksum, magic, data)
         message.validateOrThrow()
         Log.d(TAG, "读取 ${message.toStringShort()}")
