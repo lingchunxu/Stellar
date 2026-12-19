@@ -22,7 +22,7 @@ class AdbWirelessHelper {
      * 不会发送 ADB CNXN/STLS 握手，所以即使当前 ADB 密钥尚未授权，
      * 也不会触发系统的「允许无线调试」弹窗。
      */
-    fun isPortReachable(host: String, port: Int, timeoutMs: Int = 800): Boolean {
+    fun isPortReachable(host: String, port: Int, timeoutMs: Int = 300): Boolean {
         if (port !in 1..65535) return false
         return try {
             Socket().use { socket ->
@@ -76,7 +76,7 @@ class AdbWirelessHelper {
             return false
         }
 
-        val maxRetries = 3
+        val maxRetries = 2
         for (attempt in 1..maxRetries) {
             try {
                 var success = false
@@ -101,7 +101,7 @@ class AdbWirelessHelper {
                     }
                 }
                 if (success) {
-                    Thread.sleep(500)
+                    Thread.sleep(150)
                     return true
                 }
             } catch (e: AdbAuthRequiredException) {
@@ -124,16 +124,16 @@ class AdbWirelessHelper {
 
                 // 连接断开可能意味着 tcpip 命令已执行，检查新端口是否可用
                 Log.d(AppConstants.TAG, "连接断开，等待检查新端口 $newPort 是否可用...")
-                Thread.sleep(1000)
+                Thread.sleep(250)
 
-                if (waitForAdbPortAvailable(host, newPort, timeoutMs = 5000L)) {
+                if (waitForAdbPortAvailable(host, newPort, timeoutMs = 2500L)) {
                     Log.i(AppConstants.TAG, "端口切换成功: 新端口 $newPort 已可用")
                     return true
                 }
 
                 Log.w(AppConstants.TAG, "切换端口尝试 $attempt/$maxRetries 失败: ${e.message ?: "连接断开"}")
                 if (attempt < maxRetries) {
-                    Thread.sleep(1000L * attempt)
+                    Thread.sleep(300L * attempt)
                 }
             }
         }
@@ -143,15 +143,15 @@ class AdbWirelessHelper {
     private fun waitForAdbPortAvailable(
         host: String,
         port: Int,
-        timeoutMs: Long = 15000L
+        timeoutMs: Long = 4000L
     ): Boolean {
-        val intervalMs = 500L
+        val intervalMs = 150L
         var elapsed = 0L
         Log.d(AppConstants.TAG, "等待 ADB 端口 ${host}:${port} 可用...")
         while (elapsed < timeoutMs) {
             try {
-                Socket(host, port).use { socket ->
-                    socket.soTimeout = 2000
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(host, port), 300)
                     Log.i(AppConstants.TAG, "ADB 端口 ${host}:${port} 已可用")
                     return true
                 }
@@ -187,7 +187,7 @@ class AdbWirelessHelper {
                     return@launch
                 }
 
-                if (!waitForAdbPortAvailable(host, port, timeoutMs = 15000L)) {
+                if (!waitForAdbPortAvailable(host, port, timeoutMs = 3000L)) {
                     Log.w(AppConstants.TAG, "等待ADB端口${port}可用超时")
                     onError(Exception("等待ADB端口${port}可用超时"))
                     return@launch
@@ -208,6 +208,9 @@ class AdbWirelessHelper {
                             }
                         } catch (_: java.io.EOFException) {
                             Log.i(AppConstants.TAG, "ADB shell 流已关闭（服务进程已 fork，这是正常的）")
+                        } catch (e: SocketTimeoutException) {
+                            Log.w(AppConstants.TAG, "ADB shell 命令执行超时", e)
+                            throw AdbCommandTimeoutException()
                         }
                     }
                 } catch (e: Throwable) {

@@ -17,3 +17,6 @@ class AdbKeyException(cause: Throwable) : AdbException(cause)
  * 「允许无线调试」授权框，必须让用户重新配对一次。
  */
 class AdbAuthRequiredException(cause: Throwable? = null) : Exception("无线调试未授权，需要重新配对", cause)
+
+/** ADB 命令已发出但长时间无响应（避免无限等待卡住流程）。 */
+class AdbCommandTimeoutException : Exception("ADB 命令执行超时")

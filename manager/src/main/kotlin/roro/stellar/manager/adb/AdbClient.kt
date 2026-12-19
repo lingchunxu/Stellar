@@ -29,6 +29,8 @@ private const val CONNECT_TIMEOUT_MILLIS = 3_000
 // First connection doesn't have an authorized key yet: give the user enough
 // time to tap "Always allow" on the system debugging authorization dialog.
 private const val AUTH_TIMEOUT_MILLIS = 20_000
+// After authentication, commands (shell/tcpip) must not block forever.
+private const val COMMAND_TIMEOUT_MILLIS = 12_000
 
 class AdbClient(private val host: String, private val port: Int, private val key: AdbKey) : Closeable {
 
@@ -86,8 +88,8 @@ class AdbClient(private val host: String, private val port: Int, private val key
 
         if (message.command != A_CNXN) error("不是 A_CNXN")
 
-        socket.soTimeout = 0
-        if (useTls) tlsSocket.soTimeout = 0
+        socket.soTimeout = COMMAND_TIMEOUT_MILLIS
+        if (useTls) tlsSocket.soTimeout = COMMAND_TIMEOUT_MILLIS
     }
 
     fun shellCommand(command: String, listener: ((ByteArray) -> Unit)?) {

@@ -983,6 +983,8 @@ internal class StarterViewModel(
     private var adbMdns: AdbMdns? = null
     private var detectedHost: String = host ?: "127.0.0.1"
     private var detectedPort: Int = 0
+    /** 服务启动成功后在后台切换到的固定端口，-1 表示不切换。 */
+    private var pendingPortSwitch: Int = -1
 
     private enum class PairingPhase { NONE, ENABLE_WIRELESS, PAIRING }
     private var pairingPhase = PairingPhase.NONE
@@ -1220,6 +1222,7 @@ internal class StarterViewModel(
     @SuppressLint("StringFormatInvalid")
     private fun setSuccess() {
         viewModelScope.launch {
+            switchPortInBackground()
             StellarSettings.setLastLaunchMethod(
                 if (isRoot) StellarSettings.LaunchMethod.ROOT
                 else StellarSettings.LaunchMethod.ADB
@@ -1484,35 +1487,37 @@ internal class StarterViewModel(
 
         val targetHost = detectedHost
         val (shouldChange, newPort) = adbWirelessHelper.shouldChangePort(detectedPort)
-        // 首次连接（尚未确认密钥被授权）时先不切换端口，否则切换失败的重试
-        // 会在未授权情况下连续触发系统授权弹窗。
-        if (!isRoot && shouldChange && newPort > 0 && StellarSettings.isWirelessTrusted()) {
-            addOutputLine(context.getString(R.string.switching_port, newPort))
-            adbWirelessHelper.changeTcpipPortAfterStart(
-                host = targetHost,
-                port = detectedPort,
-                newPort = newPort,
-                coroutineScope = viewModelScope,
-                onOutput = { output -> addOutputLine(output) },
-                onError = { error ->
-                    if (error is SSLException || error is SocketTimeoutException ||
-                        error is AdbAuthRequiredException) {
-                        handlePairingRequired()
-                    } else {
-                        Log.w(AppConstants.TAG, "端口切换失败，使用原端口启动", error)
-                        startAdbConnection(targetHost, detectedPort)
-                    }
-                },
-                onSuccess = {
-                    addOutputLine(context.getString(R.string.port_switched_to, newPort))
-                    Log.i(AppConstants.TAG, "端口已切换到 $newPort")
-                    detectedPort = newPort
-                    startAdbConnection(targetHost, newPort)
-                }
-            )
-        } else {
-            startAdbConnection(targetHost, detectedPort)
-        }
+        // 先直接在当前端口启动服务，端口切换放到启动成功后后台进行，
+        // 避免 adbd 重启等待拖慢启动甚至卡住流程。
+        pendingPortSwitch = if (!isRoot && shouldChange && newPort > 0 &&
+            StellarSettings.isWirelessTrusted()
+        ) newPort else -1
+        startAdbConnection(targetHost, detectedPort)
+    }
+
+    private fun switchPortInBackground() {
+        val newPort = pendingPortSwitch
+        pendingPortSwitch = -1
+        val host = detectedHost
+        val oldPort = detectedPort
+        if (newPort <= 0 || newPort == oldPort || isRoot) return
+        Log.i(AppConstants.TAG, "服务已启动，后台切换 ADB 端口: $oldPort -> $newPort")
+        adbWirelessHelper.changeTcpipPortAfterStart(
+            host = host,
+            port = oldPort,
+            newPort = newPort,
+            coroutineScope = viewModelScope,
+            onOutput = { output -> addOutputLine(output) },
+            onError = { error ->
+                // 后台切换失败不影响已启动的服务，下次启动仍使用当前端口。
+                Log.w(AppConstants.TAG, "后台端口切换失败，保留端口 $oldPort", error)
+            },
+            onSuccess = {
+                Log.i(AppConstants.TAG, "端口已在后台切换到 $newPort")
+                detectedPort = newPort
+                StellarSettings.setWirelessEndpoint(host, newPort)
+            }
+        )
     }
 
     private fun startAdbConnection(host: String, port: Int) {
