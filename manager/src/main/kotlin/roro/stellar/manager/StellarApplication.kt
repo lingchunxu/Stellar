@@ -5,6 +5,8 @@ import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatDelegate
+import com.itos.coui.material3.CouiMaterial3Style
+import com.itos.coui.theme.Coui
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,7 +14,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import roro.stellar.Stellar
-import roro.stellar.manager.compat.BuildUtils.atLeast30
 import roro.stellar.manager.db.AppDatabase
 import roro.stellar.manager.startup.notification.BootStartNotifications
 import roro.stellar.manager.util.Logger.Companion.LOGGER
@@ -32,9 +33,6 @@ class StellarApplication : Application() {
 
             HiddenApiBypass.setHiddenApiExemptions("")
 
-            if (atLeast30) {
-                System.loadLibrary("adb")
-            }
         }
     }
 
@@ -45,6 +43,8 @@ class StellarApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // COUI-Kit theme: bridge COUI components to the host MaterialTheme.
+        Coui.initialize(defaultStyle = CouiMaterial3Style())
         application = this
         init(this)
         BootStartNotifications.createChannel(this)

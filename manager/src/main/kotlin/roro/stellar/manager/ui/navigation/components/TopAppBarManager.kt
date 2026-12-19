@@ -1,18 +1,18 @@
 package roro.stellar.manager.ui.navigation.components
 
-import android.content.res.Configuration
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
+import com.itos.coui.theme.LocalCouiDarkTheme
+import com.itos.coui.topappbar.CouiTopAppBarDefaults
+import com.itos.coui.topappbar.CouiTopAppBarScrollBehavior
+import com.itos.coui.topappbar.LargeTopAppBar
+import com.itos.coui.topappbar.TopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,17 +26,19 @@ fun rememberTopAppBarState(): TopAppBarState {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * COUI collapsing top bar scroll behavior. The legacy [topAppBarState] is
+ * kept for source compatibility with screens that still animate it.
+ */
 @Composable
 fun createTopAppBarScrollBehavior(
     topAppBarState: TopAppBarState
-): TopAppBarScrollBehavior {
-    return TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
-        topAppBarState
-    )
+): CouiTopAppBarScrollBehavior {
+    @Suppress("UNUSED_EXPRESSION")
+    topAppBarState
+    return CouiTopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StandardLargeTopAppBar(
     modifier: Modifier = Modifier,
@@ -44,59 +46,36 @@ fun StandardLargeTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable () -> Unit = {},
     titleContent: @Composable (() -> Unit)? = null,
-    scrollBehavior: TopAppBarScrollBehavior
+    scrollBehavior: CouiTopAppBarScrollBehavior
 ) {
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-
-    val colors = if (isLandscape) {
-        TopAppBarDefaults.largeTopAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            scrolledContainerColor = MaterialTheme.colorScheme.surface
-        )
-    } else {
-        TopAppBarDefaults.largeTopAppBarColors()
-    }
-
+    val dark = LocalCouiDarkTheme.current ?: isSystemInDarkTheme()
     LargeTopAppBar(
+        modifier = modifier,
         title = {
             if (titleContent != null) {
                 titleContent()
             } else {
                 Text(
                     text = title,
-                    fontWeight = FontWeight.Bold,
-                    modifier = modifier
+                    fontWeight = FontWeight.Bold
                 )
             }
         },
         navigationIcon = navigationIcon,
         actions = { actions() },
         scrollBehavior = scrollBehavior,
-        colors = colors
+        dark = dark
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FixedTopAppBar(
     title: String,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable () -> Unit = {}
 ) {
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-
-    val colors = if (isLandscape) {
-        TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            scrolledContainerColor = MaterialTheme.colorScheme.surface
-        )
-    } else {
-        TopAppBarDefaults.topAppBarColors()
-    }
-
-    androidx.compose.material3.TopAppBar(
+    val dark = LocalCouiDarkTheme.current ?: isSystemInDarkTheme()
+    TopAppBar(
         title = {
             Text(
                 text = title,
@@ -105,6 +84,6 @@ fun FixedTopAppBar(
         },
         navigationIcon = navigationIcon,
         actions = { actions() },
-        colors = colors
+        dark = dark
     )
 }

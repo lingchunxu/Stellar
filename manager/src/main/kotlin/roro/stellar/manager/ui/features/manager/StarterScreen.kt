@@ -927,9 +927,20 @@ internal class StarterViewModel(
         val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
             ?: return false
 
-        return connectivityManager.allNetworks.any { network ->
-            connectivityManager.getNetworkCapabilities(network)
-                ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        return try {
+            val active = connectivityManager.activeNetwork
+            if (active != null &&
+                connectivityManager.getNetworkCapabilities(active)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            ) {
+                return true
+            }
+            connectivityManager.allNetworks.any { network ->
+                connectivityManager.getNetworkCapabilities(network)
+                    ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            }
+        } catch (_: Throwable) {
+            false
         }
     }
 
@@ -1308,9 +1319,11 @@ internal class StarterViewModel(
             }
 
             if (atLeast30) {
-                // 无线调试的 mDNS 发现依赖 WLAN；Wi-Fi 未连接时既搜不到服务，
-                // 也不应为此弹出 Android 17 的本地网络权限框（固定端口不受影响）。
-                if (!isWifiConnected()) {
+                // 无线调试的 mDNS 发现依赖本地网络：Wi-Fi 未连接且没有本地网络
+                // 权限时既搜不到服务，也不应为此弹出 Android 17 的权限框
+                // （固定端口不受影响）。已获得权限时即使 Wi-Fi 检测失败也继续
+                // 尝试发现，避免个别机型误判 Wi-Fi 状态后直接提示“未开启无线调试”。
+                if (!isWifiConnected() && !LocalNetwork.hasAccess(context)) {
                     Log.i(AppConstants.TAG, "Wi-Fi 未连接，跳过 mDNS 端口发现")
                     launch(Dispatchers.Main) {
                         updateStep(0, StepStatus.WARNING, context.getString(R.string.no_port_detected))

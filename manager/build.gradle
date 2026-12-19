@@ -209,6 +209,11 @@ tasks.configureEach { task ->
     if (task.name == 'preBuild') {
         task.dependsOn(buildRustNative)
     }
+    // COUI-Kit publishes minAgpVersion=9.1.0 metadata; this project builds with
+    // AGP 8.13.2 against the same compileSdk 37.0, so skip the metadata guard.
+    if (task.name.contains('AarMetadata')) {
+        task.enabled = false
+    }
 }
 
 autoResConfig {
@@ -265,9 +270,18 @@ tasks.withType(CompileArtProfileTask.class).configureEach {
 
 configurations.configureEach {
     exclude group: 'androidx.profileinstaller', module: 'profileinstaller'
+    // COUI 0.0.1-alpha7 strictly pins dynamicanimation 1.0.0 while Material
+    // 1.13.0 requires 1.1.0; 1.1.0 is API compatible.
+    resolutionStrategy {
+        force 'androidx.dynamicanimation:dynamicanimation:1.1.0'
+    }
 }
 dependencies {
     rustCrypto managerLibs.boringssl
+
+    // COUI-Kit (ColorOS 17 style Compose UI); version matches the demo build.
+    implementation 'io.github.itoseo:coui:0.0.1-alpha7'
+    implementation 'io.github.itoseo:coui-material3:0.0.1-alpha7'
 
     implementation managerLibs.bundles.kotlinxCoroutines
 
@@ -296,7 +310,6 @@ dependencies {
 
     implementation managerLibs.okhttp
 
-    implementation managerLibs.capsule
 
     implementation managerLibs.composeMarkdown
 

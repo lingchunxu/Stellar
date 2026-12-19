@@ -7,7 +7,7 @@ subprojects {
             ndkVersion = "29.0.13113456"
             
             defaultConfig {
-                minSdk = 24
+                minSdk = 31
                 targetSdk = 37
             }
             
@@ -22,6 +22,6 @@ subprojects {
 apply from: 'api/manifest.gradle'
 
 ext {
-    versionCode = 105000
-    versionName = "1.5"
+    versionCode = 106000
+    versionName = "1.6"
 }

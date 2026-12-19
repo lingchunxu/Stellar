@@ -1,6 +1,7 @@
 package roro.stellar.manager.compat
 
 import android.os.Build
+import androidx.annotation.ChecksSdkIntAtLeast
 
 object BuildUtils {
     val atLeast26: Boolean
@@ -21,6 +22,7 @@ object BuildUtils {
     val atLeast33: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
+    @get:ChecksSdkIntAtLeast(api = 34)
     val atLeast34: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
@@ -28,6 +30,7 @@ object BuildUtils {
      * Android 17 / API 37. The `Build.VERSION_CODES` constant for it is not
      * available yet, so the bare API level is compared instead.
      */
+    @get:ChecksSdkIntAtLeast(api = 37)
     val atLeast37: Boolean
         get() = Build.VERSION.SDK_INT >= 37
 }

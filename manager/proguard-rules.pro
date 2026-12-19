@@ -78,3 +78,6 @@
 -dontwarn androidx.window.area.**
 -dontwarn androidx.window.reflection.**
 -dontwarn androidx.window.core.util.function.**
+
+# androidx.window sidecar classes are optional at runtime
+-dontwarn androidx.window.sidecar.**

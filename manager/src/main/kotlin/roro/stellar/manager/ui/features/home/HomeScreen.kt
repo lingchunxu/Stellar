@@ -54,7 +54,8 @@ fun HomeScreen(
     val isRunning = serviceStatus?.isRunning ?: false
     val isRoot = serviceStatus?.uid == 0
     val isPrimaryUser = UserHandleCompat.myUserId() == 0
-    val hasRoot = EnvironmentUtils.isRooted()
+    val hasRoot = remember { EnvironmentUtils.isRooted() }
+    val adbTcpPort = remember { EnvironmentUtils.getAdbTcpPort() }
 
     var showPowerDialog by remember { mutableStateOf(false) }
     var showAdbCommandDialog by remember { mutableStateOf(false) }
@@ -112,7 +113,7 @@ fun HomeScreen(
                     }
                 }
 
-                if (atLeast30 || EnvironmentUtils.getAdbTcpPort() > 0) {
+                if (atLeast30 || adbTcpPort > 0) {
                     item {
                         StartWirelessAdbCard(
                             onStartClick = { onNavigateToStarter(false, "127.0.0.1", 0, false) }

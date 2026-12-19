@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -353,16 +352,20 @@ private fun MainScreenContent(
                 }
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    Scaffold(
+                    // COUI page container: records the page content as the
+                    // backdrop source for the COUI floating NavigationBar.
+                    com.itos.coui.layout.Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = MaterialTheme.colorScheme.background,
+                        windowInsets = WindowInsets(0, 0, 0, 0),
                         bottomBar = {
                             StandardBottomNavigation(
                                 selectedIndex = selectedIndex,
                                 onItemClick = onNavigationItemClick
                             )
-                        },
-                        contentWindowInsets = WindowInsets.navigationBars
-                    ) {
-                        navHostContent(Modifier.fillMaxSize().padding(it))
+                        }
+                    ) { padding ->
+                        navHostContent(Modifier.fillMaxSize().padding(padding))
                     }
                 }
             }

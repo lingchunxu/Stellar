@@ -3,10 +3,6 @@ package roro.stellar.manager.ui.features.apps
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.content.pm.PackageInfo
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
@@ -18,7 +14,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,15 +73,12 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -109,10 +101,25 @@ import roro.stellar.manager.ui.navigation.components.StandardLargeTopAppBar
 import roro.stellar.manager.ui.navigation.components.createTopAppBarScrollBehavior
 import roro.stellar.manager.ui.theme.AppShape
 import roro.stellar.manager.ui.theme.AppSpacing
+import roro.stellar.manager.util.AppIconCache
 import roro.stellar.manager.util.Logger.Companion.LOGGER
 import roro.stellar.manager.util.PinyinUtils
 import roro.stellar.manager.util.StellarSystemApis
 import roro.stellar.manager.util.UserHandleCompat
+
+private fun shizukuToStellarFlag(shizukuFlag: Int): Int = when (shizukuFlag) {
+    0 -> AuthorizationManager.FLAG_ASK
+    2 -> AuthorizationManager.FLAG_GRANTED
+    4 -> AuthorizationManager.FLAG_DENIED
+    else -> AuthorizationManager.FLAG_ASK
+}
+
+private fun stellarToShizukuFlag(stellarFlag: Int): Int = when (stellarFlag) {
+    AuthorizationManager.FLAG_ASK -> 0
+    AuthorizationManager.FLAG_GRANTED -> 2
+    AuthorizationManager.FLAG_DENIED -> 4
+    else -> 0
+}
 
 private fun PackageInfo.supportsFollowStartup(): Boolean {
     val declaredPermissions = applicationInfo?.metaData
@@ -162,7 +169,6 @@ fun AppsScreen(
     val screenConfig = LocalScreenConfig.current
     val gridColumns = screenConfig.gridColumns
     val context = LocalContext.current
-    val pm = context.packageManager
     val shizukuCompatEnabled = rememberShizukuCompatEnabled()
 
     var isSearching by remember { mutableStateOf(false) }
@@ -355,15 +361,85 @@ fun AppsScreen(
                 val allStellar = stellarAppsResource?.data ?: emptyList()
                 val allShizuku = shizukuAppsResource?.data ?: emptyList()
 
+                // All PackageManager / Binder lookups (labels, permission flags)
+                // run once per list change on Dispatchers.IO instead of inside
+                // every item composition on the main thread.
+                var appLabels by remember(allStellar, allShizuku) {
+                    mutableStateOf<Map<String, String>>(emptyMap())
+                }
+                var permissionFlags by remember(allStellar, allShizuku) {
+                    mutableStateOf<Map<String, Int>>(emptyMap())
+                }
+                var followFlags by remember(allStellar, allShizuku) {
+                    mutableStateOf<Map<Int, Int>>(emptyMap())
+                }
+
+                LaunchedEffect(allStellar, allShizuku, refreshTrigger) {
+                    val all = allStellar + allShizuku
+                    if (all.isEmpty()) return@LaunchedEffect
+                    val loaded = withContext(Dispatchers.IO) {
+                        val labelMap = HashMap<String, String>(all.size)
+                        val flagMap = HashMap<String, Int>(all.size)
+                        val followMap = HashMap<Int, Int>(all.size)
+                        val appPm = context.packageManager
+                        val myUserId = UserHandleCompat.myUserId()
+                        all.forEach { app ->
+                            val ai = app.packageInfo.applicationInfo ?: return@forEach
+                            val uid = ai.uid
+                            val packageName = app.packageInfo.packageName
+                            val userId = UserHandleCompat.getUserId(uid)
+                            val isShizuku = app.appType == AppType.SHIZUKU
+                            val permissionType =
+                                if (isShizuku) "shizuku" else StellarApiConstants.PERMISSION_STELLAR
+
+                            labelMap["$uid:$packageName"] = try {
+                                val baseLabel = ai.loadLabel(appPm).toString()
+                                if (userId != myUserId) {
+                                    try {
+                                        val userInfo = StellarSystemApis.getUserInfo(userId)
+                                        "$baseLabel - ${userInfo.name} ($userId)"
+                                    } catch (_: Exception) {
+                                        "$baseLabel - User $userId"
+                                    }
+                                } else {
+                                    baseLabel
+                                }
+                            } catch (_: Exception) {
+                                packageName
+                            }
+
+                            flagMap["$uid:$permissionType"] = try {
+                                val rawFlag = Stellar.getFlagForUid(uid, permissionType)
+                                if (isShizuku) shizukuToStellarFlag(rawFlag) else rawFlag
+                            } catch (_: Exception) {
+                                LOGGER.w("获取应用授权状态异常")
+                                AuthorizationManager.FLAG_ASK
+                            }
+                            followMap[uid] = try {
+                                Stellar.getFlagForUid(uid, StellarApiConstants.PERMISSION_FOLLOW_STARTUP)
+                            } catch (_: Exception) {
+                                LOGGER.w("获取跟随启动权限状态异常")
+                                AuthorizationManager.FLAG_ASK
+                            }
+                        }
+                        Triple(labelMap, flagMap, followMap)
+                    }
+                    appLabels = loaded.first
+                    permissionFlags = loaded.second
+                    followFlags = loaded.third
+                }
+
                 fun matchesQuery(appInfo: AppInfo): Boolean {
                     if (searchQuery.isEmpty()) return true
-                    val appName = appInfo.packageInfo.applicationInfo?.loadLabel(pm)?.toString() ?: ""
+                    val ai = appInfo.packageInfo.applicationInfo ?: return false
+                    val key = "${ai.uid}:${appInfo.packageInfo.packageName}"
+                    val appName = appLabels[key] ?: appInfo.packageInfo.packageName
                     val pkgName = appInfo.packageInfo.packageName
                     return PinyinUtils.matches(appName, searchQuery) || pkgName.contains(searchQuery, ignoreCase = true)
                 }
 
-                val stellarApps = remember(allStellar, searchQuery) { allStellar.filter { matchesQuery(it) } }
-                val shizukuApps = remember(allShizuku, searchQuery) { allShizuku.filter { matchesQuery(it) } }
+                val stellarApps = remember(allStellar, searchQuery, appLabels) { allStellar.filter { matchesQuery(it) } }
+                val shizukuApps = remember(allShizuku, searchQuery, appLabels) { allShizuku.filter { matchesQuery(it) } }
 
                 if (allStellar.isEmpty() && allShizuku.isEmpty()) {
                     Box(
@@ -426,21 +502,30 @@ fun AppsScreen(
                                 key = { index -> "stellar_${stellarApps[index].packageInfo.packageName}_${stellarApps[index].packageInfo.applicationInfo?.uid}" }
                             ) { index ->
                                 val appInfo = stellarApps[index]
+                                val ai = appInfo.packageInfo.applicationInfo
+                                val uid = ai?.uid ?: 0
+                                val packageName = appInfo.packageInfo.packageName
+                                val flagKey = "$uid:${StellarApiConstants.PERMISSION_STELLAR}"
                                 AppListItem(
                                     appInfo = appInfo,
+                                    label = appLabels["$uid:$packageName"] ?: packageName,
                                     shizukuCompatEnabled = shizukuCompatEnabled,
-                                    refreshTrigger = refreshTrigger,
+                                    initialFlag = permissionFlags[flagKey] ?: AuthorizationManager.FLAG_ASK,
+                                    initialFollowFlag = followFlags[uid] ?: AuthorizationManager.FLAG_ASK,
                                     isSelectionMode = isSelectionMode,
-                                    isSelected = selectedApps.contains(appInfo.packageInfo.packageName),
+                                    isSelected = selectedApps.contains(packageName),
                                     onSelectionChange = { selected ->
                                         selectedApps = if (selected) {
-                                            selectedApps + appInfo.packageInfo.packageName
+                                            selectedApps + packageName
                                         } else {
-                                            selectedApps - appInfo.packageInfo.packageName
+                                            selectedApps - packageName
                                         }
                                     },
-                                    onUpdateFlag = { _ ->
-                                        refreshTrigger++
+                                    onFlagChanged = { newFlag ->
+                                        permissionFlags = permissionFlags + (flagKey to newFlag)
+                                    },
+                                    onFollowFlagChanged = { newFlag ->
+                                        followFlags = followFlags + (uid to newFlag)
                                     }
                                 )
                             }
@@ -462,21 +547,30 @@ fun AppsScreen(
                                 key = { index -> "shizuku_${shizukuApps[index].packageInfo.packageName}_${shizukuApps[index].packageInfo.applicationInfo?.uid}" }
                             ) { index ->
                                 val appInfo = shizukuApps[index]
+                                val ai = appInfo.packageInfo.applicationInfo
+                                val uid = ai?.uid ?: 0
+                                val packageName = appInfo.packageInfo.packageName
+                                val flagKey = "$uid:shizuku"
                                 AppListItem(
                                     appInfo = appInfo,
+                                    label = appLabels["$uid:$packageName"] ?: packageName,
                                     shizukuCompatEnabled = shizukuCompatEnabled,
-                                    refreshTrigger = refreshTrigger,
+                                    initialFlag = permissionFlags[flagKey] ?: AuthorizationManager.FLAG_ASK,
+                                    initialFollowFlag = followFlags[uid] ?: AuthorizationManager.FLAG_ASK,
                                     isSelectionMode = isSelectionMode,
-                                    isSelected = selectedApps.contains(appInfo.packageInfo.packageName),
+                                    isSelected = selectedApps.contains(packageName),
                                     onSelectionChange = { selected ->
                                         selectedApps = if (selected) {
-                                            selectedApps + appInfo.packageInfo.packageName
+                                            selectedApps + packageName
                                         } else {
-                                            selectedApps - appInfo.packageInfo.packageName
+                                            selectedApps - packageName
                                         }
                                     },
-                                    onUpdateFlag = { _ ->
-                                        refreshTrigger++
+                                    onFlagChanged = { newFlag ->
+                                        permissionFlags = permissionFlags + (flagKey to newFlag)
+                                    },
+                                    onFollowFlagChanged = { newFlag ->
+                                        followFlags = followFlags + (uid to newFlag)
                                     }
                                 )
                             }
@@ -530,20 +624,23 @@ fun AppsScreen(
                         ) {
                             ExtendedFloatingActionButton(
                                 onClick = {
-                                    selectedApps.forEach { pkg ->
-                                        val app = (stellarApps + shizukuApps).find { it.packageInfo.packageName == pkg }
-                                        app?.let {
-                                            try {
-                                                val uid = it.packageInfo.applicationInfo?.uid ?: return@forEach
-                                                val isShizuku = it.appType == AppType.SHIZUKU
-                                                val type =
-                                                    if (isShizuku) "shizuku" else StellarApiConstants.PERMISSION_STELLAR
-                                                val flag = if (isShizuku) 0 else AuthorizationManager.FLAG_ASK
-                                                Stellar.updateFlagForUid(uid, type, flag)
-                                            } catch (_: Exception) {}
+                                    val targets = (stellarApps + shizukuApps)
+                                        .filter { it.packageInfo.packageName in selectedApps }
+                                    searchScope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            targets.forEach { app ->
+                                                try {
+                                                    val uid = app.packageInfo.applicationInfo?.uid ?: return@forEach
+                                                    val isShizuku = app.appType == AppType.SHIZUKU
+                                                    val type =
+                                                        if (isShizuku) "shizuku" else StellarApiConstants.PERMISSION_STELLAR
+                                                    val flag = if (isShizuku) stellarToShizukuFlag(AuthorizationManager.FLAG_ASK) else AuthorizationManager.FLAG_ASK
+                                                    Stellar.updateFlagForUid(uid, type, flag)
+                                                } catch (_: Exception) {}
+                                            }
                                         }
+                                        refreshTrigger++
                                     }
-                                    refreshTrigger++
                                     isSelectionMode = false
                                     selectedApps = emptySet()
                                 },
@@ -555,20 +652,23 @@ fun AppsScreen(
                             )
                             ExtendedFloatingActionButton(
                                 onClick = {
-                                    selectedApps.forEach { pkg ->
-                                        val app = (stellarApps + shizukuApps).find { it.packageInfo.packageName == pkg }
-                                        app?.let {
-                                            try {
-                                                val uid = it.packageInfo.applicationInfo?.uid ?: return@forEach
-                                                val isShizuku = it.appType == AppType.SHIZUKU
-                                                val type =
-                                                    if (isShizuku) "shizuku" else StellarApiConstants.PERMISSION_STELLAR
-                                                val flag = if (isShizuku) 2 else AuthorizationManager.FLAG_GRANTED
-                                                Stellar.updateFlagForUid(uid, type, flag)
-                                            } catch (_: Exception) {}
+                                    val targets = (stellarApps + shizukuApps)
+                                        .filter { it.packageInfo.packageName in selectedApps }
+                                    searchScope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            targets.forEach { app ->
+                                                try {
+                                                    val uid = app.packageInfo.applicationInfo?.uid ?: return@forEach
+                                                    val isShizuku = app.appType == AppType.SHIZUKU
+                                                    val type =
+                                                        if (isShizuku) "shizuku" else StellarApiConstants.PERMISSION_STELLAR
+                                                    val flag = if (isShizuku) stellarToShizukuFlag(AuthorizationManager.FLAG_GRANTED) else AuthorizationManager.FLAG_GRANTED
+                                                    Stellar.updateFlagForUid(uid, type, flag)
+                                                } catch (_: Exception) {}
+                                            }
                                         }
+                                        refreshTrigger++
                                     }
-                                    refreshTrigger++
                                     isSelectionMode = false
                                     selectedApps = emptySet()
                                 },
@@ -580,20 +680,23 @@ fun AppsScreen(
                             )
                             ExtendedFloatingActionButton(
                                 onClick = {
-                                    selectedApps.forEach { pkg ->
-                                        val app = (stellarApps + shizukuApps).find { it.packageInfo.packageName == pkg }
-                                        app?.let {
-                                            try {
-                                                val uid = it.packageInfo.applicationInfo?.uid ?: return@forEach
-                                                val isShizuku = it.appType == AppType.SHIZUKU
-                                                val type =
-                                                    if (isShizuku) "shizuku" else StellarApiConstants.PERMISSION_STELLAR
-                                                val flag = if (isShizuku) 4 else AuthorizationManager.FLAG_DENIED
-                                                Stellar.updateFlagForUid(uid, type, flag)
-                                            } catch (_: Exception) {}
+                                    val targets = (stellarApps + shizukuApps)
+                                        .filter { it.packageInfo.packageName in selectedApps }
+                                    searchScope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            targets.forEach { app ->
+                                                try {
+                                                    val uid = app.packageInfo.applicationInfo?.uid ?: return@forEach
+                                                    val isShizuku = app.appType == AppType.SHIZUKU
+                                                    val type =
+                                                        if (isShizuku) "shizuku" else StellarApiConstants.PERMISSION_STELLAR
+                                                    val flag = if (isShizuku) stellarToShizukuFlag(AuthorizationManager.FLAG_DENIED) else AuthorizationManager.FLAG_DENIED
+                                                    Stellar.updateFlagForUid(uid, type, flag)
+                                                } catch (_: Exception) {}
+                                            }
                                         }
+                                        refreshTrigger++
                                     }
-                                    refreshTrigger++
                                     isSelectionMode = false
                                     selectedApps = emptySet()
                                 },
@@ -627,15 +730,17 @@ fun AppsScreen(
 @Composable
 fun AppListItem(
     appInfo: AppInfo,
+    label: String,
     shizukuCompatEnabled: Boolean,
-    refreshTrigger: Int,
+    initialFlag: Int,
+    initialFollowFlag: Int,
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
     onSelectionChange: (Boolean) -> Unit = {},
-    onUpdateFlag: (Int) -> Unit
+    onFlagChanged: (Int) -> Unit = {},
+    onFollowFlagChanged: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val pm = context.packageManager
     val packageInfo = appInfo.packageInfo
     val ai = packageInfo.applicationInfo ?: return
 
@@ -645,89 +750,28 @@ fun AppListItem(
     val isShizukuApp = appInfo.appType == AppType.SHIZUKU
     val supportsFollowStartup = remember(packageInfo) { packageInfo.supportsFollowStartup() }
 
-    val appName = remember(ai) {
-        if (userId != UserHandleCompat.myUserId()) {
-            try {
-                val userInfo = StellarSystemApis.getUserInfo(userId)
-                "${ai.loadLabel(pm)} - ${userInfo.name} ($userId)"
-            } catch (_: Exception) {
-                "${ai.loadLabel(pm)} - User $userId"
+    val appName = label
+
+    val iconSizePx = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.roundToPx() }
+    val iconKey = remember(packageName, userId, iconSizePx) {
+        AppIconCache.key(packageName, userId, iconSizePx)
+    }
+    val iconBitmap by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = AppIconCache.peek(iconKey),
+        key1 = iconKey
+    ) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) {
+                AppIconCache.load(context, ai, iconKey, iconSizePx)
             }
-        } else {
-            ai.loadLabel(pm).toString()
-        }
-    }
-
-    fun drawableToBitmap(drawable: Drawable): Bitmap? {
-        if (drawable is BitmapDrawable) {
-            return drawable.bitmap
-        }
-        val width = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 48
-        val height = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 48
-        return try {
-            val bitmap = createBitmap(width, height)
-            val canvas = Canvas(bitmap)
-            drawable.setBounds(0, 0, canvas.width, canvas.height)
-            drawable.draw(canvas)
-            bitmap
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    val iconPainter = remember(ai) {
-        try {
-            val drawable = ai.loadIcon(pm)
-            val bitmap = drawableToBitmap(drawable)
-            bitmap?.asImageBitmap()?.let { BitmapPainter(it) }
-        } catch (_: Exception) {
-            null
         }
     }
 
     val permissionType =
         if (isShizukuApp) "shizuku" else StellarApiConstants.PERMISSION_STELLAR
 
-    fun shizukuToStellarFlag(shizukuFlag: Int): Int {
-        return when (shizukuFlag) {
-            0 -> AuthorizationManager.FLAG_ASK
-            2 -> AuthorizationManager.FLAG_GRANTED
-            4 -> AuthorizationManager.FLAG_DENIED
-            else -> AuthorizationManager.FLAG_ASK
-        }
-    }
-
-    fun stellarToShizukuFlag(stellarFlag: Int): Int {
-        return when (stellarFlag) {
-            AuthorizationManager.FLAG_ASK -> 0
-            AuthorizationManager.FLAG_GRANTED -> 2
-            AuthorizationManager.FLAG_DENIED -> 4
-            else -> 0
-        }
-    }
-
-    var stellarFlag by remember(refreshTrigger) {
-        mutableIntStateOf(
-            try {
-                val rawFlag = Stellar.getFlagForUid(uid, permissionType)
-                if (isShizukuApp) shizukuToStellarFlag(rawFlag) else rawFlag
-            } catch (e: Exception) {
-                LOGGER.w("获取应用授权状态异常", tr = e)
-                AuthorizationManager.FLAG_ASK
-            }
-        )
-    }
-
-    var followStartupFlag by remember(refreshTrigger) {
-        mutableIntStateOf(
-            try {
-                Stellar.getFlagForUid(uid, StellarApiConstants.PERMISSION_FOLLOW_STARTUP)
-            } catch (e: Exception) {
-                LOGGER.w("获取跟随启动权限状态异常", tr = e)
-                AuthorizationManager.FLAG_ASK
-            }
-        )
-    }
+    var stellarFlag by remember(initialFlag) { mutableIntStateOf(initialFlag) }
+    var followStartupFlag by remember(initialFollowFlag) { mutableIntStateOf(initialFollowFlag) }
 
     val scope = rememberCoroutineScope()
     var expanded by remember { mutableStateOf(false) }
@@ -801,8 +845,6 @@ fun AppListItem(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .combinedClickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
                         onClick = {
                             if (isSelectionMode) {
                                 onSelectionChange(!isSelected)
@@ -814,9 +856,10 @@ fun AppListItem(
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (iconPainter != null) {
+                val bitmap = iconBitmap
+                if (bitmap != null) {
                     Image(
-                        painter = iconPainter,
+                        bitmap = bitmap,
                         contentDescription = null,
                         modifier = Modifier
                             .size(40.dp)
@@ -894,14 +937,16 @@ fun AppListItem(
                         },
                         currentFlag = stellarFlag,
                         onFlagChange = { newFlag ->
-                            try {
-                                stellarFlag = newFlag
-                                val actualFlag =
-                                    if (isShizukuApp) stellarToShizukuFlag(newFlag) else newFlag
-                                Stellar.updateFlagForUid(uid, permissionType, actualFlag)
-                                onUpdateFlag(newFlag)
-                            } catch (e: Exception) {
-                                LOGGER.e("更新权限失败", tr = e)
+                            stellarFlag = newFlag
+                            onFlagChanged(newFlag)
+                            val actualFlag =
+                                if (isShizukuApp) stellarToShizukuFlag(newFlag) else newFlag
+                            scope.launch(Dispatchers.IO) {
+                                try {
+                                    Stellar.updateFlagForUid(uid, permissionType, actualFlag)
+                                } catch (e: Exception) {
+                                    LOGGER.e("更新权限失败", tr = e)
+                                }
                             }
                         }
                     )
@@ -912,15 +957,18 @@ fun AppListItem(
                             subtitle = stringResource(R.string.follow_startup_subtitle),
                             currentFlag = followStartupFlag,
                             onFlagChange = { newFlag ->
-                                try {
-                                    followStartupFlag = newFlag
-                                    Stellar.updateFlagForUid(
-                                        uid,
-                                        StellarApiConstants.PERMISSION_FOLLOW_STARTUP,
-                                        newFlag
-                                    )
-                                } catch (e: Exception) {
-                                    LOGGER.e("更新跟随启动权限失败", tr = e)
+                                followStartupFlag = newFlag
+                                onFollowFlagChanged(newFlag)
+                                scope.launch(Dispatchers.IO) {
+                                    try {
+                                        Stellar.updateFlagForUid(
+                                            uid,
+                                            StellarApiConstants.PERMISSION_FOLLOW_STARTUP,
+                                            newFlag
+                                        )
+                                    } catch (e: Exception) {
+                                        LOGGER.e("更新跟随启动权限失败", tr = e)
+                                    }
                                 }
                             }
                         )
