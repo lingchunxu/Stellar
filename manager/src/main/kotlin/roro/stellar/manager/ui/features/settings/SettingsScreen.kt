@@ -957,7 +957,7 @@ fun SettingsScreen(
 
                          Button(
                              onClick = {
-                                 val intent = Intent(Intent.ACTION_VIEW, "https://github.com/roro2239/Stellar".toUri())
+                                 val intent = Intent(Intent.ACTION_VIEW, "https://github.com/lingchunxu/Stellar".toUri())
                                  try {
                                      context.startActivity(intent)
                                  } catch (_: Exception) {

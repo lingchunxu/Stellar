@@ -9,8 +9,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 enum class UpdateSource(val displayName: String) {
-    GITHUB("GitHub"),
-    GITEE("Gitee")
+    GITHUB("GitHub")
 }
 
 object UpdateUtils {
@@ -23,33 +22,39 @@ object UpdateUtils {
         .build()
 
     private const val GITHUB_API_URL =
-        "https://api.github.com/repos/roro2239/Stellar/releases/latest"
-    private const val GITEE_API_URL =
-        "https://gitee.com/api/v5/repos/su-su2239/Stellar/releases/latest"
+        "https://api.github.com/repos/lingchunxu/Stellar/releases/latest"
 
     private fun parseVersionCode(tagName: String): Int {
-        val match = Regex("\\((\\d+)\\)").find(tagName)
-        return match?.groupValues?.get(1)?.toIntOrNull() ?: -1
+        // 旧格式：v1.0.18(100180)
+        Regex("\\((\\d+)\\)").find(tagName)?.groupValues?.get(1)?.toIntOrNull()?.let { return it }
+        // 新格式：v1.4 -> 1.4 (104000)，v1.2.1 -> 1.2.1 (102010)
+        val version = tagName.removePrefix("v").substringBefore("-")
+        val parts = version.split(".")
+        if (parts.size >= 2) {
+            val major = parts[0].toIntOrNull() ?: return -1
+            val minor = parts[1].toIntOrNull() ?: return -1
+            val patch = parts.getOrNull(2)?.toIntOrNull() ?: 0
+            return major * 100000 + minor * 1000 + patch * 10
+        }
+        return -1
+    }
+
+    private fun parseVersionCodeFromBody(body: String): Int {
+        Regex("(?i)versionCode\\s*[=:：]?\\s*(\\d+)").find(body)?.groupValues?.get(1)
+            ?.toIntOrNull()?.let { return it }
+        Regex("\\((\\d{5,})\\)").find(body)?.groupValues?.get(1)?.toIntOrNull()?.let { return it }
+        return -1
     }
 
     private fun parseVersionName(tagName: String): String {
         return tagName.removePrefix("v").replace(Regex("\\(\\d+\\)"), "")
     }
 
-    private fun isInChina(): Boolean {
-        return java.util.Locale.getDefault().country == "CN"
-    }
-
-    suspend fun getPreferredSource(): UpdateSource = withContext(Dispatchers.IO) {
-        if (isInChina()) UpdateSource.GITEE else UpdateSource.GITHUB
-    }
+    suspend fun getPreferredSource(): UpdateSource = UpdateSource.GITHUB
 
     suspend fun checkUpdate(source: UpdateSource? = null): AppUpdate? = withContext(Dispatchers.IO) {
         val actualSource = source ?: getPreferredSource()
-        val url = when (actualSource) {
-            UpdateSource.GITHUB -> GITHUB_API_URL
-            UpdateSource.GITEE -> GITEE_API_URL
-        }
+        val url = GITHUB_API_URL
         fetchUpdate(url, actualSource.displayName)
     }
 
@@ -74,9 +79,10 @@ object UpdateUtils {
 
             val json = JSONObject(responseBody)
             val tagName = json.optString("tag_name", "")
-            val versionCode = parseVersionCode(tagName)
-            val versionName = parseVersionName(tagName)
             val body = json.optString("body", "")
+            val versionCode = parseVersionCodeFromBody(body).takeIf { it > 0 }
+                ?: parseVersionCode(tagName)
+            val versionName = parseVersionName(tagName)
             val downloadUrl = findApkDownloadUrl(json.optJSONArray("assets"))
 
             return if (versionCode > 0) {
@@ -93,12 +99,24 @@ object UpdateUtils {
 
     private fun findApkDownloadUrl(assets: org.json.JSONArray?): String {
         if (assets == null || assets.length() == 0) return ""
+        var fallback: String? = null
         for (i in 0 until assets.length()) {
             val asset = assets.getJSONObject(i)
-            if (asset.optString("name", "").endsWith(".apk")) {
-                return asset.optString("browser_download_url", "")
-            }
+            val name = asset.optString("name", "")
+            if (!name.endsWith(".apk", ignoreCase = true)) continue
+            val url = asset.optString("browser_download_url", "")
+            // 优先使用 release 包，避免把 debug 包推给用户。
+            if (name.contains("release", ignoreCase = true)) return url
+            if (fallback == null && !name.contains("debug", ignoreCase = true)) fallback = url
         }
-        return assets.getJSONObject(0).optString("browser_download_url", "")
+        return fallback ?: assets.let { array ->
+            for (i in 0 until array.length()) {
+                val asset = array.getJSONObject(i)
+                if (asset.optString("name", "").endsWith(".apk", ignoreCase = true)) {
+                    return asset.optString("browser_download_url", "")
+                }
+            }
+            ""
+        }
     }
 }
