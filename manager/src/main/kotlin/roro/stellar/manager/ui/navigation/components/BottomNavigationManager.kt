@@ -15,10 +15,13 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.itos.coui.effect.CouiFloatingRenderer
 import com.itos.coui.navigation.CouiNavigationItem
@@ -42,14 +45,23 @@ private fun CouiBottomNavigation(
             screen.iconFilled
         )
     }
-    CouiNavigationBar(
-        modifier = Modifier.fillMaxWidth(),
-        renderer = renderer,
-        items = items,
-        selectedIndex = selectedIndex,
-        dark = dark,
-        onSelection = { onItemClick(it) }
-    )
+    // 略微放大底栏：只放大 COUI NavigationBar 的密度，不影响页面其余部分。
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(
+            density = density.density * 1.12f,
+            fontScale = density.fontScale
+        )
+    ) {
+        CouiNavigationBar(
+            modifier = Modifier.fillMaxWidth(),
+            renderer = renderer,
+            items = items,
+            selectedIndex = selectedIndex,
+            dark = dark,
+            onSelection = { onItemClick(it) }
+        )
+    }
 }
 
 @Composable

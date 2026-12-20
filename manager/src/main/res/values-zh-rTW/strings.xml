@@ -25,7 +25,7 @@
     <string name="feature_boot_adb_start">開機啟動 ADB</string>
     <!-- Navigation -->
     <string name="nav_home">啟動</string>
-    <string name="nav_apps">授權應用</string>
+    <string name="nav_apps">授權</string>
     <string name="nav_terminal">命令</string>
     <string name="nav_settings">設定</string>
 
