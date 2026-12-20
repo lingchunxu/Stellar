@@ -2,6 +2,8 @@ package roro.stellar.manager.ui.theme
 
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import roro.stellar.manager.R
 import roro.stellar.manager.StellarSettings
@@ -192,6 +194,19 @@ object ThemePreferences {
         moreCoui.value = enabled
         StellarSettings.getPreferences().edit { putBoolean(MORE_COUI, enabled) }
     }
+
+    /**
+     * 浮动底栏（COUI / LiquidGlass）需要给正文留出的底部空间；
+     * 主壳层对浮动底栏不再用 padding 裁掉内容，否则底栏拿不到可采样的页面内容。
+     */
+    val floatingBottomBarInset: Dp
+        get() {
+            val style = bottomBarStyle.value
+            val more = moreCoui.value
+            val floating = style == BottomBarStyle.LIQUID_GLASS ||
+                (style == BottomBarStyle.COUI && more && roro.stellar.manager.compat.BuildUtils.atLeast34)
+            return if (floating) 76.dp else 0.dp
+        }
 
     fun getThemeModeDisplayNameRes(mode: ThemeMode): Int = when (mode) {
         ThemeMode.LIGHT -> R.string.theme_light

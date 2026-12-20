@@ -407,4 +407,5 @@
     <string name="transition_fade">淡入</string>
     <string name="transition_slide">滑动</string>
     <string name="transition_none">无</string>
+    <string name="toggle_theme_mode">切换深浅色</string>
 </resources>

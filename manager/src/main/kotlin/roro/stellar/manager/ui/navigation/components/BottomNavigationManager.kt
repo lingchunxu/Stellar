@@ -23,6 +23,9 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -40,11 +44,17 @@ import androidx.compose.ui.unit.dp
 import com.itos.coui.effect.CouiFloatingRenderer
 import com.itos.coui.navigation.CouiNavigationItem
 import com.itos.coui.navigation.NavigationBar as CouiNavigationBar
+import com.itos.coui.floatingactionbutton.CouiFabColor
+import com.itos.coui.floatingactionbutton.CouiFabDefaults
 import com.itos.coui.shape.CouiCapsuleShape
+import com.itos.coui.shape.CouiShape
 import com.itos.coui.theme.LocalCouiDarkTheme
+import roro.stellar.manager.R
 import roro.stellar.manager.compat.BuildUtils
+import roro.stellar.manager.ui.features.manager.ManagerActivity
 import roro.stellar.manager.ui.navigation.routes.MainScreen
 import roro.stellar.manager.ui.theme.BottomBarStyle
+import roro.stellar.manager.ui.theme.ThemeMode
 import roro.stellar.manager.ui.theme.ThemePreferences
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -54,6 +64,7 @@ private fun CouiBottomNavigation(
     onItemClick: (Int) -> Unit
 ) {
     val renderer = remember { CouiFloatingRenderer() }
+    val context = LocalContext.current
     val dark = LocalCouiDarkTheme.current ?: isSystemInDarkTheme()
     val items = MainScreen.entries.map { screen ->
         CouiNavigationItem(
@@ -62,6 +73,8 @@ private fun CouiBottomNavigation(
             screen.iconFilled
         )
     }
+    val circleShape = remember { CouiShape(999.dp, cornerWeight = 2f) }
+    val rightContainerColor = CouiFabDefaults.containerColor(CouiFabColor.Notes, dark)
     // 略微放大底栏：只放大 COUI NavigationBar 的密度，不影响页面其余部分。
     val density = LocalDensity.current
     CompositionLocalProvider(
@@ -75,7 +88,28 @@ private fun CouiBottomNavigation(
             renderer = renderer,
             items = items,
             selectedIndex = selectedIndex,
+            leftIcon = Icons.Default.Contrast,
+            leftDescription = stringResource(R.string.toggle_theme_mode),
+            leftVisible = true,
+            onLeftClick = {
+                val next = when (ThemePreferences.themeMode.value) {
+                    ThemeMode.AUTO -> ThemeMode.LIGHT
+                    ThemeMode.LIGHT -> ThemeMode.DARK
+                    ThemeMode.DARK -> ThemeMode.AUTO
+                }
+                ThemePreferences.setThemeMode(next)
+            },
+            rightIcon = Icons.Default.Palette,
+            rightDescription = stringResource(R.string.theme_settings),
+            rightVisible = true,
+            onRightClick = {
+                context.startActivity(ManagerActivity.createThemeSettingsIntent(context))
+            },
+            rightContainerColor = rightContainerColor,
             dark = dark,
+            lightColor = Color.White,
+            circleShape = circleShape,
+            capsuleShape = CouiCapsuleShape,
             onSelection = { onItemClick(it) }
         )
     }

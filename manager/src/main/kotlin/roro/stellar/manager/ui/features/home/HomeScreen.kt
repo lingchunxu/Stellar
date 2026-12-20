@@ -87,7 +87,7 @@ fun HomeScreen(
                 .background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(
                 top = paddingValues.calculateTopPadding() + AppSpacing.topBarContentSpacing,
-                bottom = AppSpacing.screenBottomPadding,
+                bottom = AppSpacing.screenBottomPadding + roro.stellar.manager.ui.theme.ThemePreferences.floatingBottomBarInset,
                 start = AppSpacing.screenHorizontalPadding,
                 end = AppSpacing.screenHorizontalPadding
             ),

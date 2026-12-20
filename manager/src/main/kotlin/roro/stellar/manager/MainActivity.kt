@@ -62,6 +62,7 @@ import roro.stellar.manager.ui.navigation.routes.MainScreen
 import roro.stellar.manager.ui.navigation.safePopBackStack
 import roro.stellar.manager.ui.theme.StellarTheme
 import roro.stellar.manager.ui.theme.ThemePreferences
+import roro.stellar.manager.ui.theme.BottomBarStyle
 import roro.stellar.manager.ui.theme.PageTransitionStyle
 import roro.stellar.manager.ui.theme.StartPage
 import roro.stellar.manager.util.BackgroundVisibilityUtils
@@ -388,8 +389,13 @@ private fun MainScreenContent(
                 }
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // COUI page container: records the page content as the
-                    // backdrop source for the COUI floating NavigationBar.
+                    val bottomBarStyle = ThemePreferences.bottomBarStyle.value
+                    val moreCoui = ThemePreferences.moreCoui.value
+                    val floatingBottomBar = bottomBarStyle == BottomBarStyle.LIQUID_GLASS ||
+                        (bottomBarStyle == BottomBarStyle.COUI && moreCoui &&
+                            roro.stellar.manager.compat.BuildUtils.atLeast34)
+                    // COUI page container: 浮动底栏（COUI / LiquidGlass）时正文铺满全屏，
+                    // 让底栏能采样到背后的真实页面内容（模糊材质），各页面自行留出底部空间。
                     com.itos.coui.layout.Scaffold(
                         modifier = Modifier.fillMaxSize(),
                         containerColor = MaterialTheme.colorScheme.background,
@@ -401,7 +407,11 @@ private fun MainScreenContent(
                             )
                         }
                     ) { padding ->
-                        navHostContent(Modifier.fillMaxSize().padding(padding))
+                        if (floatingBottomBar) {
+                            navHostContent(Modifier.fillMaxSize())
+                        } else {
+                            navHostContent(Modifier.fillMaxSize().padding(padding))
+                        }
                     }
                 }
             }

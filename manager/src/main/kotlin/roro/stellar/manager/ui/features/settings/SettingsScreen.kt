@@ -360,7 +360,7 @@ fun SettingsScreen(
                 top = paddingValues.calculateTopPadding() + AppSpacing.topBarContentSpacing,
                 start = AppSpacing.screenHorizontalPadding,
                 end = AppSpacing.screenHorizontalPadding,
-                bottom = AppSpacing.screenBottomPadding
+                bottom = AppSpacing.screenBottomPadding + roro.stellar.manager.ui.theme.ThemePreferences.floatingBottomBarInset
             ),
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardSpacing),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.cardSpacing)
