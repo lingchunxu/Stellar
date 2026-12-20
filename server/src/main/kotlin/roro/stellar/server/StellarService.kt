@@ -117,27 +117,56 @@ class StellarService : IStellarService.Stub() {
 
             LOGGER.i("发送 Binder 到客户端...")
             mainHandler.post {
-                try {
-                    BinderDistributor.sendBinderToManager(this)
-                    BinderSender.sendBinderToAuthorizedRunningClients(configManager)
-                    ManagerGrantHelper.grantWriteSecureSettings(managerAppId)
-                    if (configManager.isAccessibilityAutoStartEnabled()) {
-                        ManagerGrantHelper.grantAccessibilityService()
-                    }
-                    FollowStellarStartupExt.schedule(this, configManager)
-                    if (configManager.isDaemonEnabled()) {
-                        startDaemon()
-                        LOGGER.i("已启动进程守护")
-                    }
-                    notifyClientsServiceStarted()
-                    LOGGER.i("Stellar 服务启动完成")
-                } catch (e: Throwable) {
-                    LOGGER.e(e, "发送 Binder 失败")
-                }
+                deliverManagerBinder(0)
             }
         } catch (e: Throwable) {
             LOGGER.e(e, "Stellar 服务初始化失败")
             exitProcess(1)
+        }
+    }
+
+    /**
+     * 向管理器投递 Binder。系统繁忙（内存回收、system_server 重启）时
+     * ContentProvider 调用可能暂时失败；此时服务本身已经就绪，如果不再重试，
+     * 管理器会一直等不到 Binder 并报「等待服务启动超时」。
+     */
+    private fun deliverManagerBinder(attempt: Int) {
+        val delivered = try {
+            BinderDistributor.sendBinderToManager(this)
+        } catch (e: Throwable) {
+            LOGGER.e(e, "向管理器发送 Binder 异常")
+            false
+        }
+        if (!delivered && attempt < MAX_BINDER_DELIVERY_RETRIES) {
+            if (attempt == 0 || attempt % 5 == 0) {
+                LOGGER.w(
+                    "管理器 Binder 投递失败，${BINDER_DELIVERY_RETRY_DELAY_MS}ms 后重试（已重试 %d/%d 次）",
+                    attempt, MAX_BINDER_DELIVERY_RETRIES
+                )
+            }
+            mainHandler.postDelayed({
+                deliverManagerBinder(attempt + 1)
+            }, BINDER_DELIVERY_RETRY_DELAY_MS)
+            return
+        }
+        if (!delivered) {
+            LOGGER.w("管理器 Binder 投递在重试 %d 次后仍失败", MAX_BINDER_DELIVERY_RETRIES)
+        }
+        try {
+            BinderSender.sendBinderToAuthorizedRunningClients(configManager)
+            ManagerGrantHelper.grantWriteSecureSettings(managerAppId)
+            if (configManager.isAccessibilityAutoStartEnabled()) {
+                ManagerGrantHelper.grantAccessibilityService()
+            }
+            FollowStellarStartupExt.schedule(this, configManager)
+            if (configManager.isDaemonEnabled()) {
+                startDaemon()
+                LOGGER.i("已启动进程守护")
+            }
+            notifyClientsServiceStarted()
+            LOGGER.i("Stellar 服务启动完成")
+        } catch (e: Throwable) {
+            LOGGER.e(e, "发送 Binder 失败")
         }
     }
 
@@ -623,6 +652,8 @@ class StellarService : IStellarService.Stub() {
 
     companion object {
         private val LOGGER = Logger("StellarService")
+        private const val MAX_BINDER_DELIVERY_RETRIES = 20
+        private const val BINDER_DELIVERY_RETRY_DELAY_MS = 500L
 
         @JvmStatic
         fun main(args: Array<String>) {

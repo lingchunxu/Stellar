@@ -1752,7 +1752,8 @@ internal class StarterViewModel(
                 return@launch
             }
 
-            val maxWaitTime = 15000L
+            // 系统繁忙时服务进程可能较慢才投递 Binder，留足等待时间。
+            val maxWaitTime = 30000L
             val checkInterval = 300L
             var elapsed = 0L
 

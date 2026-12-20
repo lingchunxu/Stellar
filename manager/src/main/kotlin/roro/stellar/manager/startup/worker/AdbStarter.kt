@@ -170,7 +170,7 @@ object AdbStarter {
     /**
      * 轮询等待 Stellar Binder 可用。
      */
-    suspend fun waitForBinder(timeoutMs: Long = 15_000): Boolean {
+    suspend fun waitForBinder(timeoutMs: Long = 30_000): Boolean {
         val interval = 300L
         var elapsed = 0L
         while (elapsed < timeoutMs) {

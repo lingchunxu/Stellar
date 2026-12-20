@@ -17,12 +17,12 @@ import roro.stellar.server.util.Logger
 object BinderDistributor {
     private val LOGGER = Logger("BinderDistributor")
 
-    fun sendBinderToManager(binder: Binder?) {
-        sendBinderToManager(binder, 0)
+    fun sendBinderToManager(binder: Binder?): Boolean {
+        return sendBinderToManager(binder, 0)
     }
 
-    fun sendBinderToManager(binder: Binder?, userId: Int) {
-        sendBinderInternal(
+    fun sendBinderToManager(binder: Binder?, userId: Int): Boolean {
+        return sendBinderInternal(
             packageName = MANAGER_APPLICATION_ID,
             userId = userId,
             providerSuffix = ".stellar",
