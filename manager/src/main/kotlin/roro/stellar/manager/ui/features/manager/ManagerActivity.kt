@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import roro.stellar.manager.ui.features.settings.ThemeSettingsScreen
 import roro.stellar.manager.ui.theme.StellarTheme
 import roro.stellar.manager.ui.theme.ThemePreferences
 
@@ -25,6 +26,12 @@ class ManagerActivity : ComponentActivity() {
         fun createLogsIntent(context: Context): Intent {
             return Intent(context, ManagerActivity::class.java).apply {
                 putExtra(EXTRA_ROUTE, ManagerRoute.Logs.route)
+            }
+        }
+
+        fun createThemeSettingsIntent(context: Context): Intent {
+            return Intent(context, ManagerActivity::class.java).apply {
+                putExtra(EXTRA_ROUTE, ManagerRoute.Theme.route)
             }
         }
 
@@ -101,10 +108,17 @@ private fun ManagerNavHost(
                 onClose = onClose
             )
         }
+
+        composable(ManagerRoute.Theme.route) {
+            ThemeSettingsScreen(
+                onBackClick = onClose
+            )
+        }
     }
 }
 
 sealed class ManagerRoute(val route: String) {
     data object Logs : ManagerRoute("logs")
     data object Starter : ManagerRoute("starter")
+    data object Theme : ManagerRoute("theme")
 }

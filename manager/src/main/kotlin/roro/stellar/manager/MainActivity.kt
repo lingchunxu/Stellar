@@ -9,9 +9,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -58,6 +62,7 @@ import roro.stellar.manager.ui.navigation.routes.MainScreen
 import roro.stellar.manager.ui.navigation.safePopBackStack
 import roro.stellar.manager.ui.theme.StellarTheme
 import roro.stellar.manager.ui.theme.ThemePreferences
+import roro.stellar.manager.ui.theme.PageTransitionStyle
 import roro.stellar.manager.ui.theme.StartPage
 import roro.stellar.manager.util.BackgroundVisibilityUtils
 
@@ -269,15 +274,46 @@ private fun MainScreenContent(
         onItemClick = onNavigationItemClick
     )
 
+    val pageTransition = ThemePreferences.pageTransition.value
     val navHostContent: @Composable (Modifier) -> Unit = { modifier ->
         NavHost(
             navController = navController,
             startDestination = startRoute,
             modifier = modifier,
-            enterTransition = { fadeIn(animationSpec = tween(300)) },
-            exitTransition = { fadeOut(animationSpec = tween(300)) },
-            popEnterTransition = { fadeIn(animationSpec = tween(300)) },
-            popExitTransition = { fadeOut(animationSpec = tween(300)) }
+            enterTransition = {
+                when (pageTransition) {
+                    PageTransitionStyle.DEFAULT -> fadeIn(tween(300))
+                    PageTransitionStyle.FADE -> fadeIn(tween(200))
+                    PageTransitionStyle.SLIDE ->
+                        slideInHorizontally(tween(260)) { it / 4 } + fadeIn(tween(260))
+                    PageTransitionStyle.NONE -> EnterTransition.None
+                }
+            },
+            exitTransition = {
+                when (pageTransition) {
+                    PageTransitionStyle.DEFAULT -> fadeOut(tween(300))
+                    PageTransitionStyle.FADE -> fadeOut(tween(200))
+                    PageTransitionStyle.SLIDE ->
+                        slideOutHorizontally(tween(260)) { -it / 4 } + fadeOut(tween(260))
+                    PageTransitionStyle.NONE -> ExitTransition.None
+                }
+            },
+            popEnterTransition = {
+                when (pageTransition) {
+                    PageTransitionStyle.DEFAULT -> fadeIn(tween(300))
+                    PageTransitionStyle.FADE -> fadeIn(tween(200))
+                    PageTransitionStyle.SLIDE -> slideInHorizontally(tween(260)) { -it / 4 } + fadeIn(tween(260))
+                    PageTransitionStyle.NONE -> EnterTransition.None
+                }
+            },
+            popExitTransition = {
+                when (pageTransition) {
+                    PageTransitionStyle.DEFAULT -> fadeOut(tween(300))
+                    PageTransitionStyle.FADE -> fadeOut(tween(200))
+                    PageTransitionStyle.SLIDE -> slideOutHorizontally(tween(260)) { it / 4 } + fadeOut(tween(260))
+                    PageTransitionStyle.NONE -> ExitTransition.None
+                }
+            }
         ) {
             navigation(
                 startDestination = "home",

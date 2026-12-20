@@ -126,6 +126,7 @@ import roro.stellar.manager.ui.theme.AppShape
 import roro.stellar.manager.ui.theme.AppSpacing
 import roro.stellar.manager.ui.theme.StartPage
 import roro.stellar.manager.ui.theme.ThemeMode
+import roro.stellar.manager.ui.features.manager.ManagerActivity
 import roro.stellar.manager.ui.theme.ThemePreferences
 import roro.stellar.manager.util.EnvironmentUtils
 import roro.stellar.manager.util.AdbPortPersistence
@@ -364,6 +365,17 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardSpacing),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.cardSpacing)
         ) {
+            item(span = { GridItemSpan(gridColumns) }) {
+                SettingsClickableCard(
+                    icon = Icons.Default.Palette,
+                    title = stringResource(R.string.theme_settings),
+                    subtitle = stringResource(R.string.theme_settings_subtitle),
+                    onClick = {
+                        context.startActivity(ManagerActivity.createThemeSettingsIntent(context))
+                    }
+                )
+            }
+
             item(span = { GridItemSpan(gridColumns) }) {
                 SettingsExpandableCard(
                     icon = Icons.Default.Palette,

@@ -389,4 +389,23 @@
     <string name="install">Install</string>
     <string name="downloading">Downloading</string>
     <string name="download_failed">Download failed: %s</string>
+    <string name="theme_settings">Theme settings</string>
+    <string name="theme_settings_subtitle">Accent color, corner radius, bottom bar style and page transitions</string>
+    <string name="accent_color">Accent color</string>
+    <string name="accent_dynamic">Following wallpaper (dynamic color)</string>
+    <string name="accent_custom">Custom accent color</string>
+    <string name="corner_radius">Corner radius</string>
+    <string name="corner_small">Small</string>
+    <string name="corner_medium">Medium</string>
+    <string name="corner_large">Large</string>
+    <string name="color_style">Color style</string>
+    <string name="color_spec">Color spec</string>
+    <string name="bottom_bar_style">Bottom bar style</string>
+    <string name="page_transition">Page transition</string>
+    <string name="more_coui">More COUI</string>
+    <string name="more_coui_subtitle">Prefer COUI components for top bars and bottom navigation</string>
+    <string name="transition_default">Default</string>
+    <string name="transition_fade">Fade</string>
+    <string name="transition_slide">Slide</string>
+    <string name="transition_none">None</string>
 </resources>

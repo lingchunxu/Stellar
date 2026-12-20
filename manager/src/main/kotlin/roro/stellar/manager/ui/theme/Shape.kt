@@ -1,26 +1,16 @@
 package roro.stellar.manager.ui.theme
 
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.itos.coui.shape.CouiShape
 
 /**
- * Material 3 shape scale, applied globally through [MaterialTheme].
- */
-val StellarShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(28.dp),
-)
-
-/**
- * App-level shape aliases using COUI's own [CouiShape] (the same continuous
- * corner shape used by COUI components), mapped onto the Material 3 scale.
+ * App-level shape aliases using COUI's own [CouiShape].
+ * Corner radius follows the theme setting (圆角), default 16dp.
  */
 @Immutable
 data class AppShapes(
@@ -39,5 +29,16 @@ data class AppShapes(
 )
 
 object AppShape {
-    val shapes = AppShapes()
+    private var currentRadiusDp: Int = 16
+    private var currentShapes by mutableStateOf(AppShapes())
+
+    val shapes: AppShapes
+        get() = currentShapes
+
+    fun updateCornerRadius(radiusDp: Int) {
+        val clamped = radiusDp.coerceIn(0, 32)
+        if (clamped == currentRadiusDp) return
+        currentRadiusDp = clamped
+        currentShapes = appShapesFor(clamped)
+    }
 }

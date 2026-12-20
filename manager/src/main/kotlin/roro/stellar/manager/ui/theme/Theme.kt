@@ -24,11 +24,8 @@ private val StellarTypography = Typography()
 /**
  * Host theme for both Material 3 and COUI components.
  *
- * COUI-Kit is initialised with `CouiMaterial3Style()` in
- * [roro.stellar.manager.StellarApplication], so COUI components follow the
- * Material color scheme. Following the COUI demo theme, pages and cards use
- * the Material container surfaces and [LocalCouiDarkTheme] tells COUI which
- * light/dark mode is active.
+ * Reads the full theme settings (mode, accent color, color style/spec,
+ * corner radius) so changes from the theme settings page apply immediately.
  */
 @Composable
 fun StellarTheme(
@@ -43,10 +40,13 @@ fun StellarTheme(
         ThemeMode.AUTO -> systemInDarkTheme
     }
 
-    // Color scheme is remembered per theme/context: dynamic*ColorScheme() is
-    // expensive and used to be rebuilt whenever StellarTheme recomposed.
+    val accentColor = ThemePreferences.accentColor.value
+    val cornerRadius = ThemePreferences.cornerRadius.value
+    val colorStyle = ThemePreferences.colorStyle.value
+    val colorSpec = ThemePreferences.colorSpec.value
+
     val context = LocalContext.current
-    val colorScheme = remember(darkTheme, dynamicColor, context) {
+    val colorScheme = remember(darkTheme, dynamicColor, context, accentColor, colorStyle, colorSpec) {
         val base = when {
             dynamicColor && atLeast31 -> {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -54,10 +54,21 @@ fun StellarTheme(
             darkTheme -> darkColorScheme()
             else -> lightColorScheme()
         }
-        base.copy(
+        // COUI demo style: pages and cards use the Material container surfaces.
+        val themed = base.copy(
             surface = base.surfaceContainer,
             background = base.surfaceContainer
         )
+        if (accentColor == 0) {
+            themed
+        } else {
+            applyAccentToScheme(themed, accentColor, darkTheme, colorStyle, colorSpec)
+        }
+    }
+
+    val shapes = remember(cornerRadius) { stellarShapesFor(cornerRadius) }
+    SideEffect {
+        AppShape.updateCornerRadius(cornerRadius)
     }
 
     val view = LocalView.current
@@ -72,7 +83,7 @@ fun StellarTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = StellarTypography,
-        shapes = StellarShapes
+        shapes = shapes
     ) {
         CompositionLocalProvider(
             LocalCouiDarkTheme provides darkTheme,
