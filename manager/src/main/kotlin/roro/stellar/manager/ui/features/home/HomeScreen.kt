@@ -1,4 +1,7 @@
 package roro.stellar.manager.ui.features.home
+import androidx.compose.foundation.background
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
 
 import android.annotation.SuppressLint
 import roro.stellar.manager.compat.BuildUtils.atLeast30
@@ -45,6 +48,7 @@ fun HomeScreen(
     onNavigateToStarter: (isRoot: Boolean, host: String?, port: Int, hasSecureSettings: Boolean) -> Unit = { _, _, _, _ -> }
 ) {
     val scrollBehavior = createTopAppBarScrollBehavior(topAppBarState)
+    val topBarBackdrop = rememberCouiBackdrop()
     val context = LocalContext.current
     val serviceStatusResource by homeViewModel.serviceStatus.observeAsState()
     val screenConfig = LocalScreenConfig.current
@@ -70,13 +74,17 @@ fun HomeScreen(
         topBar = {
             StandardLargeTopAppBar(
                 title = "Stellar",
-                scrollBehavior = scrollBehavior
+                scrollBehavior = scrollBehavior,
+                backdrop = topBarBackdrop
             )
         }
     ) { paddingValues ->
         LazyVerticalGrid(
             columns = GridCells.Fixed(gridColumns),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .couiBackdrop(topBarBackdrop)
+                .background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(
                 top = paddingValues.calculateTopPadding() + AppSpacing.topBarContentSpacing,
                 bottom = AppSpacing.screenBottomPadding,

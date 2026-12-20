@@ -1,4 +1,7 @@
 package roro.stellar.manager.ui.features.manager
+import com.itos.coui.backdrop.CouiBackdrop
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
 
 import android.annotation.SuppressLint
 import android.content.res.Configuration
@@ -93,6 +96,7 @@ internal fun LogsScreen(
     val listState = rememberLazyListState()
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val topBarBackdrop = rememberCouiBackdrop()
 
     val preferences = remember { StellarSettings.getPreferences() }
     var selectedLevels by remember {
@@ -267,10 +271,17 @@ internal fun LogsScreen(
             LogsTopBar(
                 onBackClick = onBackClick,
                 onCopyLogs = { copyLogs() },
-                onClearLogs = { clearLogs() }
+                onClearLogs = { clearLogs() },
+                backdrop = topBarBackdrop
             )
         }
     ) { paddingValues ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .couiBackdrop(topBarBackdrop)
+                .background(MaterialTheme.colorScheme.background)
+        ) {
         if (isLandscape) {
             Row(
                 modifier = Modifier
@@ -328,6 +339,7 @@ internal fun LogsScreen(
                 listState = listState
             )
         }
+        }
     }
 }
 
@@ -336,10 +348,12 @@ internal fun LogsScreen(
 private fun LogsTopBar(
     onBackClick: () -> Unit,
     onCopyLogs: () -> Unit,
-    onClearLogs: () -> Unit
+    onClearLogs: () -> Unit,
+    backdrop: CouiBackdrop
 ) {
     FixedTopAppBar(
         title = stringResource(R.string.service_logs),
+        backdrop = backdrop,
         navigationIcon = {
             IconButton(onClick = onBackClick) {
                 Icon(

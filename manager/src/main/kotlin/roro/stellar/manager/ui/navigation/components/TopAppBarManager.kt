@@ -1,4 +1,5 @@
 package roro.stellar.manager.ui.navigation.components
+import com.itos.coui.backdrop.CouiBackdrop
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,7 +47,8 @@ fun StandardLargeTopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable () -> Unit = {},
     titleContent: @Composable (() -> Unit)? = null,
-    scrollBehavior: CouiTopAppBarScrollBehavior
+    scrollBehavior: CouiTopAppBarScrollBehavior,
+    backdrop: CouiBackdrop
 ) {
     val dark = LocalCouiDarkTheme.current ?: isSystemInDarkTheme()
     LargeTopAppBar(
@@ -64,13 +66,15 @@ fun StandardLargeTopAppBar(
         navigationIcon = navigationIcon,
         actions = { actions() },
         scrollBehavior = scrollBehavior,
-        dark = dark
+        dark = dark,
+        backdrop = backdrop
     )
 }
 
 @Composable
 fun FixedTopAppBar(
     title: String,
+    backdrop: CouiBackdrop,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable () -> Unit = {}
 ) {
@@ -84,6 +88,7 @@ fun FixedTopAppBar(
         },
         navigationIcon = navigationIcon,
         actions = { actions() },
-        dark = dark
+        dark = dark,
+        backdrop = backdrop
     )
 }

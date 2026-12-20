@@ -1,4 +1,6 @@
 package roro.stellar.manager.ui.features.apps
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
 
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
@@ -161,6 +163,7 @@ fun AppsScreen(
     appsViewModel: AppsViewModel
 ) {
     val scrollBehavior = createTopAppBarScrollBehavior(topAppBarState)
+    val topBarBackdrop = rememberCouiBackdrop()
     val stellarAppsResource by appsViewModel.stellarApps.observeAsState()
     val shizukuAppsResource by appsViewModel.shizukuApps.observeAsState()
     var showPermissionError by remember { mutableStateOf(false) }
@@ -250,6 +253,7 @@ fun AppsScreen(
                 StandardLargeTopAppBar(
                     title = stringResource(R.string.authorized_apps),
                     scrollBehavior = scrollBehavior,
+                    backdrop = topBarBackdrop,
                     titleContent = {
                         Row(
                             modifier = Modifier
@@ -292,6 +296,12 @@ fun AppsScreen(
             }
         }
     ) { paddingValues ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .couiBackdrop(topBarBackdrop)
+                .background(MaterialTheme.colorScheme.background)
+        ) {
         if (!isServiceRunning) {
             Box(
                 modifier = Modifier
@@ -713,6 +723,7 @@ fun AppsScreen(
             }
 
             null -> {}
+        }
         }
     }
 

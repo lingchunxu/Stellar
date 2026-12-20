@@ -1,4 +1,6 @@
 package roro.stellar.manager.ui.features.terminal
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -85,6 +87,7 @@ fun TerminalScreen(
     terminalViewModel: TerminalViewModel = viewModel()
 ) {
     val scrollBehavior = createTopAppBarScrollBehavior(topAppBarState)
+    val topBarBackdrop = rememberCouiBackdrop()
     val state by terminalViewModel.state.collectAsState()
     val screenConfig = LocalScreenConfig.current
     val context = LocalContext.current
@@ -108,7 +111,8 @@ fun TerminalScreen(
         topBar = {
             StandardLargeTopAppBar(
                 title = stringResource(R.string.command),
-                scrollBehavior = scrollBehavior
+                scrollBehavior = scrollBehavior,
+                backdrop = topBarBackdrop
             )
         },
         floatingActionButton = {
@@ -122,7 +126,10 @@ fun TerminalScreen(
     ) { paddingValues ->
         LazyVerticalGrid(
             columns = GridCells.Fixed(gridColumns),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .couiBackdrop(topBarBackdrop)
+                .background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(
                 top = paddingValues.calculateTopPadding() + AppSpacing.topBarContentSpacing,
                 bottom = 96.dp,

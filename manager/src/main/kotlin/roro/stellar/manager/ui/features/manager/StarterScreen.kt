@@ -1,4 +1,7 @@
 package roro.stellar.manager.ui.features.manager
+import com.itos.coui.backdrop.CouiBackdrop
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -102,6 +105,7 @@ internal fun StarterScreen(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val topBarBackdrop = rememberCouiBackdrop()
     val viewModel: StarterViewModel = viewModel(
         key = "starter_${isRoot}_${host}_${port}_$hasSecureSettings",
         factory = StarterViewModelFactory(context, isRoot, host, port, hasSecureSettings)
@@ -168,6 +172,7 @@ internal fun StarterScreen(
         topBar = {
             FixedTopAppBar(
                 title = if (isRoot) stringResource(R.string.root_start_title) else stringResource(R.string.wireless_debugging_start),
+                backdrop = topBarBackdrop,
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
@@ -179,6 +184,8 @@ internal fun StarterScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .couiBackdrop(topBarBackdrop)
+                .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(scrollState)
                 .padding(paddingValues)
                 .padding(
