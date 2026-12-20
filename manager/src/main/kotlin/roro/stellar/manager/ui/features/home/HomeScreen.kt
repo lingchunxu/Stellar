@@ -1,7 +1,5 @@
 package roro.stellar.manager.ui.features.home
 import androidx.compose.foundation.background
-import com.itos.coui.backdrop.couiBackdrop
-import com.itos.coui.backdrop.rememberCouiBackdrop
 
 import android.annotation.SuppressLint
 import roro.stellar.manager.compat.BuildUtils.atLeast30
@@ -14,7 +12,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import com.itos.coui.layout.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
@@ -27,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import roro.stellar.Stellar
 import roro.stellar.manager.R
 import roro.stellar.manager.compat.ClipboardUtils
@@ -48,7 +47,6 @@ fun HomeScreen(
     onNavigateToStarter: (isRoot: Boolean, host: String?, port: Int, hasSecureSettings: Boolean) -> Unit = { _, _, _, _ -> }
 ) {
     val scrollBehavior = createTopAppBarScrollBehavior(topAppBarState)
-    val topBarBackdrop = rememberCouiBackdrop()
     val context = LocalContext.current
     val serviceStatusResource by homeViewModel.serviceStatus.observeAsState()
     val screenConfig = LocalScreenConfig.current
@@ -75,7 +73,6 @@ fun HomeScreen(
             StandardLargeTopAppBar(
                 title = "Stellar",
                 scrollBehavior = scrollBehavior,
-                backdrop = topBarBackdrop
             )
         }
     ) { paddingValues ->
@@ -83,13 +80,12 @@ fun HomeScreen(
             columns = GridCells.Fixed(gridColumns),
             modifier = Modifier
                 .fillMaxSize()
-                .couiBackdrop(topBarBackdrop)
                 .background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(
-                top = paddingValues.calculateTopPadding() + AppSpacing.topBarContentSpacing,
+                top = paddingValues.calculateTopPadding(),
                 bottom = AppSpacing.screenBottomPadding + roro.stellar.manager.ui.theme.ThemePreferences.floatingBottomBarInset,
-                start = AppSpacing.screenHorizontalPadding,
-                end = AppSpacing.screenHorizontalPadding
+                start = 0.dp,
+                end = 0.dp
             ),
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.itemSpacing),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.itemSpacing)

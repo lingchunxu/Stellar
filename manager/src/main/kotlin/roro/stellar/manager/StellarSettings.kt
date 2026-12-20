@@ -16,11 +16,9 @@ object StellarSettings {
     const val START_PAGE = "start_page"
     const val THEME_ACCENT = "theme_accent"
     const val THEME_CORNER_RADIUS = "theme_corner_radius"
-    const val BOTTOM_BAR_STYLE = "bottom_bar_style"
     const val PAGE_TRANSITION = "page_transition"
     const val COLOR_STYLE = "color_style"
     const val COLOR_SPEC = "color_spec"
-    const val MORE_COUI = "more_coui"
     const val DEFAULT_CORNER_RADIUS = 16
     const val DROP_PRIVILEGES = "drop_privileges"
     const val WIRELESS_DEBUGGING_SU = "wireless_debugging_su"

@@ -1,33 +1,20 @@
 package roro.stellar.manager.ui.components
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BasicAlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import com.itos.coui.dialog.CouiDialogAction
+import com.itos.coui.dialog.CouiDialogActionStyle
+import com.itos.coui.dialog.CouiDialogPlacement
+import com.itos.coui.dialog.Dialog as CouiDialog
+import com.itos.coui.text.CouiTextKind
+import com.itos.coui.text.Text as CouiText
+import com.itos.coui.theme.LocalCouiDarkTheme
 import roro.stellar.manager.R
-import roro.stellar.manager.ui.theme.AppShape
-import roro.stellar.manager.ui.theme.AppSpacing
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 通用弹窗：使用 COUI 17.0.1 Dialog（actionRows）实现。
+ */
 @Composable
 fun StellarDialog(
     onDismissRequest: () -> Unit,
@@ -38,65 +25,50 @@ fun StellarDialog(
     onDismiss: () -> Unit = onDismissRequest,
     confirmEnabled: Boolean = true,
     showDismissButton: Boolean = true,
-    leadingAction: (@Composable RowScope.() -> Unit)? = null,
+    extraActionText: String? = null,
+    extraActionEnabled: Boolean = true,
+    onExtraAction: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
-    BasicAlertDialog(
-        onDismissRequest = onDismissRequest
-    ) {
-        Surface(
-            shape = AppShape.shapes.dialog,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp
-        ) {
-            Column(
-                modifier = Modifier.padding(AppSpacing.dialogPadding)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Spacer(modifier = Modifier.height(AppSpacing.sectionSpacing))
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    content()
-                }
-
-                Spacer(modifier = Modifier.height(AppSpacing.dialogPadding))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    leadingAction?.invoke(this)
-                    Spacer(modifier = Modifier.weight(1f))
-                    if (showDismissButton) {
-                        TextButton(onClick = onDismiss) {
-                            Text(dismissText)
-                        }
-                        Spacer(modifier = Modifier.width(AppSpacing.dialogButtonSpacing))
-                    }
-                    Button(
-                        onClick = onConfirm,
-                        enabled = confirmEnabled,
-                        shape = AppShape.shapes.buttonMedium
-                    ) {
-                        Text(confirmText)
-                    }
-                }
-            }
+    val dark = LocalCouiDarkTheme.current ?: isSystemInDarkTheme()
+    val confirmAction = CouiDialogAction(
+        text = confirmText,
+        onClick = onConfirm,
+        enabled = confirmEnabled,
+        style = CouiDialogActionStyle.Primary
+    )
+    val lastRow = buildList {
+        if (showDismissButton) {
+            add(CouiDialogAction(text = dismissText, onClick = onDismiss))
         }
+        add(confirmAction)
+    }
+    val actionRows = if (!extraActionText.isNullOrBlank() && onExtraAction != null) {
+        listOf(
+            listOf(
+                CouiDialogAction(
+                    text = extraActionText,
+                    onClick = onExtraAction,
+                    enabled = extraActionEnabled
+                )
+            ),
+            lastRow
+        )
+    } else {
+        listOf(lastRow)
+    }
+
+    CouiDialog(
+        onDismissRequest = onDismissRequest,
+        actionRows = actionRows,
+        dark = dark,
+        title = title,
+        placement = CouiDialogPlacement.Center
+    ) {
+        content()
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StellarInfoDialog(
     onDismissRequest: () -> Unit,
@@ -112,10 +84,6 @@ fun StellarInfoDialog(
         onConfirm = onConfirm,
         showDismissButton = false
     ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        CouiText(text = message, kind = CouiTextKind.ItemSummary)
     }
 }

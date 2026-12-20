@@ -1,6 +1,4 @@
 package roro.stellar.manager.ui.features.settings
-import com.itos.coui.backdrop.couiBackdrop
-import com.itos.coui.backdrop.rememberCouiBackdrop
 
 import android.annotation.SuppressLint
 import android.content.ComponentName
@@ -63,7 +61,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import com.itos.coui.layout.Scaffold
 import androidx.compose.material3.Surface
 import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
@@ -151,7 +149,6 @@ fun SettingsScreen(
     onNavigateToLogs: () -> Unit = {}
 ) {
     val scrollBehavior = createTopAppBarScrollBehavior(topAppBarState)
-    val topBarBackdrop = rememberCouiBackdrop()
     val context = LocalContext.current
     val componentName = ComponentName(context.packageName, BootCompleteReceiver::class.java.name)
     val screenConfig = LocalScreenConfig.current
@@ -346,7 +343,6 @@ fun SettingsScreen(
             StandardLargeTopAppBar(
                 title = "Stellar",
                 scrollBehavior = scrollBehavior,
-                backdrop = topBarBackdrop
             )
         }
     ) { paddingValues ->
@@ -354,7 +350,6 @@ fun SettingsScreen(
             columns = GridCells.Fixed(gridColumns),
             modifier = Modifier
                 .fillMaxSize()
-                .couiBackdrop(topBarBackdrop)
                 .background(MaterialTheme.colorScheme.background),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 top = paddingValues.calculateTopPadding() + AppSpacing.topBarContentSpacing,

@@ -1,6 +1,4 @@
 package roro.stellar.manager.ui.features.terminal
-import com.itos.coui.backdrop.couiBackdrop
-import com.itos.coui.backdrop.rememberCouiBackdrop
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -87,7 +85,6 @@ fun TerminalScreen(
     terminalViewModel: TerminalViewModel = viewModel()
 ) {
     val scrollBehavior = createTopAppBarScrollBehavior(topAppBarState)
-    val topBarBackdrop = rememberCouiBackdrop()
     val state by terminalViewModel.state.collectAsState()
     val screenConfig = LocalScreenConfig.current
     val context = LocalContext.current
@@ -112,7 +109,6 @@ fun TerminalScreen(
             StandardLargeTopAppBar(
                 title = stringResource(R.string.command),
                 scrollBehavior = scrollBehavior,
-                backdrop = topBarBackdrop
             )
         },
         floatingActionButton = {
@@ -128,7 +124,6 @@ fun TerminalScreen(
             columns = GridCells.Fixed(gridColumns),
             modifier = Modifier
                 .fillMaxSize()
-                .couiBackdrop(topBarBackdrop)
                 .background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(
                 top = paddingValues.calculateTopPadding() + AppSpacing.topBarContentSpacing,
@@ -452,15 +447,10 @@ private fun CreateCommandDialog(
         confirmEnabled = command.isNotBlank(),
         onConfirm = { onConfirm(title.ifBlank { command.take(20) }, command, selectedMode, maxExecutions.toIntOrNull()?.coerceAtLeast(1) ?: 1) },
         onDismiss = onDismiss,
-        leadingAction = {
-            TextButton(
-                enabled = command.isNotBlank(),
-                onClick = {
-                    onAddShortcut(title.ifBlank { command.take(20) }, command, selectedMode, maxExecutions.toIntOrNull()?.coerceAtLeast(1) ?: 1)
-                }
-            ) {
-                Text(stringResource(R.string.add_to_home_screen_and_save))
-            }
+        extraActionText = stringResource(R.string.add_to_home_screen_and_save),
+        extraActionEnabled = command.isNotBlank(),
+        onExtraAction = {
+            onAddShortcut(title.ifBlank { command.take(20) }, command, selectedMode, maxExecutions.toIntOrNull()?.coerceAtLeast(1) ?: 1)
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.dialogContentSpacing)) {
@@ -599,13 +589,10 @@ private fun EditCommandDialog(
         confirmEnabled = command.isNotBlank(),
         onConfirm = { onConfirm(title, command, maxExecutions.toIntOrNull()?.coerceAtLeast(1) ?: 1) },
         onDismiss = onDismiss,
-        leadingAction = {
-            TextButton(
-                enabled = command.isNotBlank(),
-                onClick = { onAddShortcut(title.ifBlank { command.take(20) }, command, maxExecutions.toIntOrNull()?.coerceAtLeast(1) ?: 1) }
-            ) {
-                Text(stringResource(R.string.add_to_home_screen))
-            }
+        extraActionText = stringResource(R.string.add_to_home_screen),
+        extraActionEnabled = command.isNotBlank(),
+        onExtraAction = {
+            onAddShortcut(title.ifBlank { command.take(20) }, command, maxExecutions.toIntOrNull()?.coerceAtLeast(1) ?: 1)
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.dialogContentSpacing)) {

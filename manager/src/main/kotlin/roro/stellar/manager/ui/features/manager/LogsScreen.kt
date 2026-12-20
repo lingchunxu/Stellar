@@ -1,7 +1,4 @@
 package roro.stellar.manager.ui.features.manager
-import com.itos.coui.backdrop.CouiBackdrop
-import com.itos.coui.backdrop.couiBackdrop
-import com.itos.coui.backdrop.rememberCouiBackdrop
 
 import android.annotation.SuppressLint
 import android.content.res.Configuration
@@ -41,7 +38,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import com.itos.coui.layout.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,7 +93,6 @@ internal fun LogsScreen(
     val listState = rememberLazyListState()
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val topBarBackdrop = rememberCouiBackdrop()
 
     val preferences = remember { StellarSettings.getPreferences() }
     var selectedLevels by remember {
@@ -266,20 +262,18 @@ internal fun LogsScreen(
     }
 
     Scaffold(
-        contentWindowInsets = WindowInsets(0),
+        windowInsets = WindowInsets(0),
         topBar = {
             LogsTopBar(
                 onBackClick = onBackClick,
                 onCopyLogs = { copyLogs() },
-                onClearLogs = { clearLogs() },
-                backdrop = topBarBackdrop
+                onClearLogs = { clearLogs() }
             )
         }
     ) { paddingValues ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .couiBackdrop(topBarBackdrop)
                 .background(MaterialTheme.colorScheme.background)
         ) {
         if (isLandscape) {
@@ -348,12 +342,10 @@ internal fun LogsScreen(
 private fun LogsTopBar(
     onBackClick: () -> Unit,
     onCopyLogs: () -> Unit,
-    onClearLogs: () -> Unit,
-    backdrop: CouiBackdrop
+    onClearLogs: () -> Unit
 ) {
     FixedTopAppBar(
         title = stringResource(R.string.service_logs),
-        backdrop = backdrop,
         navigationIcon = {
             IconButton(onClick = onBackClick) {
                 Icon(

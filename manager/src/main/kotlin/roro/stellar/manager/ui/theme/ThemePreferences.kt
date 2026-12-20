@@ -7,10 +7,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import roro.stellar.manager.R
 import roro.stellar.manager.StellarSettings
-import roro.stellar.manager.StellarSettings.BOTTOM_BAR_STYLE
 import roro.stellar.manager.StellarSettings.COLOR_SPEC
 import roro.stellar.manager.StellarSettings.COLOR_STYLE
-import roro.stellar.manager.StellarSettings.MORE_COUI
 import roro.stellar.manager.StellarSettings.PAGE_TRANSITION
 import roro.stellar.manager.StellarSettings.THEME_ACCENT
 import roro.stellar.manager.StellarSettings.THEME_CORNER_RADIUS
@@ -42,11 +40,9 @@ object ThemePreferences {
     private var _startPage: MutableState<StartPage>? = null
     private var _accentColor: MutableState<Int>? = null
     private var _cornerRadius: MutableState<Int>? = null
-    private var _bottomBarStyle: MutableState<BottomBarStyle>? = null
     private var _pageTransition: MutableState<PageTransitionStyle>? = null
     private var _colorStyle: MutableState<CouiColorStyle>? = null
     private var _colorSpec: MutableState<CouiColorSpec>? = null
-    private var _moreCoui: MutableState<Boolean>? = null
 
     val themeMode: MutableState<ThemeMode>
         get() {
@@ -91,18 +87,6 @@ object ThemePreferences {
             return _cornerRadius!!
         }
 
-    val bottomBarStyle: MutableState<BottomBarStyle>
-        get() {
-            if (_bottomBarStyle == null) {
-                _bottomBarStyle = mutableStateOf(
-                    BottomBarStyle.fromValue(
-                        StellarSettings.getPreferences().getString(BOTTOM_BAR_STYLE, null)
-                    )
-                )
-            }
-            return _bottomBarStyle!!
-        }
-
     val pageTransition: MutableState<PageTransitionStyle>
         get() {
             if (_pageTransition == null) {
@@ -139,16 +123,6 @@ object ThemePreferences {
             return _colorSpec!!
         }
 
-    val moreCoui: MutableState<Boolean>
-        get() {
-            if (_moreCoui == null) {
-                _moreCoui = mutableStateOf(
-                    StellarSettings.getPreferences().getBoolean(MORE_COUI, true)
-                )
-            }
-            return _moreCoui!!
-        }
-
     fun setThemeMode(mode: ThemeMode) {
         themeMode.value = mode
         StellarSettings.getPreferences().edit { putString(THEME_MODE, mode.value) }
@@ -170,11 +144,6 @@ object ThemePreferences {
         StellarSettings.getPreferences().edit { putInt(THEME_CORNER_RADIUS, value) }
     }
 
-    fun setBottomBarStyle(style: BottomBarStyle) {
-        bottomBarStyle.value = style
-        StellarSettings.getPreferences().edit { putString(BOTTOM_BAR_STYLE, style.value) }
-    }
-
     fun setPageTransition(style: PageTransitionStyle) {
         pageTransition.value = style
         StellarSettings.getPreferences().edit { putString(PAGE_TRANSITION, style.value) }
@@ -190,23 +159,11 @@ object ThemePreferences {
         StellarSettings.getPreferences().edit { putString(COLOR_SPEC, spec.value) }
     }
 
-    fun setMoreCoui(enabled: Boolean) {
-        moreCoui.value = enabled
-        StellarSettings.getPreferences().edit { putBoolean(MORE_COUI, enabled) }
-    }
-
     /**
-     * 浮动底栏（COUI / LiquidGlass）需要给正文留出的底部空间；
-     * 主壳层对浮动底栏不再用 padding 裁掉内容，否则底栏拿不到可采样的页面内容。
+     * COUI 浮动底栏（API 34+）会悬浮在正文之上，各页面底部需预留的空间。
      */
     val floatingBottomBarInset: Dp
-        get() {
-            val style = bottomBarStyle.value
-            val more = moreCoui.value
-            val floating = style == BottomBarStyle.LIQUID_GLASS ||
-                (style == BottomBarStyle.COUI && more && roro.stellar.manager.compat.BuildUtils.atLeast34)
-            return if (floating) 76.dp else 0.dp
-        }
+        get() = if (roro.stellar.manager.compat.BuildUtils.atLeast34) 76.dp else 0.dp
 
     fun getThemeModeDisplayNameRes(mode: ThemeMode): Int = when (mode) {
         ThemeMode.LIGHT -> R.string.theme_light

@@ -1,7 +1,4 @@
 package roro.stellar.manager.ui.features.manager
-import com.itos.coui.backdrop.CouiBackdrop
-import com.itos.coui.backdrop.couiBackdrop
-import com.itos.coui.backdrop.rememberCouiBackdrop
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -38,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import com.itos.coui.layout.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,7 +103,6 @@ internal fun StarterScreen(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
-    val topBarBackdrop = rememberCouiBackdrop()
     val viewModel: StarterViewModel = viewModel(
         key = "starter_${isRoot}_${host}_${port}_$hasSecureSettings",
         factory = StarterViewModelFactory(context, isRoot, host, port, hasSecureSettings)
@@ -168,11 +165,10 @@ internal fun StarterScreen(
     }
 
     Scaffold(
-        contentWindowInsets = WindowInsets(0),
+        windowInsets = WindowInsets(0),
         topBar = {
             FixedTopAppBar(
                 title = if (isRoot) stringResource(R.string.root_start_title) else stringResource(R.string.wireless_debugging_start),
-                backdrop = topBarBackdrop,
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
@@ -184,7 +180,6 @@ internal fun StarterScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .couiBackdrop(topBarBackdrop)
                 .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(scrollState)
                 .padding(paddingValues)
