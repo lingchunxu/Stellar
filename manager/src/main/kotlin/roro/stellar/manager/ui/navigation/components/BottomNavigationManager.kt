@@ -5,6 +5,7 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +27,10 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,7 +38,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -120,28 +127,63 @@ private fun CouiBottomNavigation(
 }
 
 @Composable
+private fun SwipeableNavBar(
+    itemCount: Int,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    content: @Composable (activeIndex: Int, dragModifier: Modifier) -> Unit
+) {
+    var dragIndex by remember { mutableStateOf<Int?>(null) }
+    val haptics = LocalHapticFeedback.current
+    val dragModifier = Modifier.pointerInput(itemCount) {
+        detectHorizontalDragGestures(
+            onDragStart = { offset ->
+                val index = ((offset.x / size.width) * itemCount).toInt().coerceIn(0, itemCount - 1)
+                dragIndex = index
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            },
+            onHorizontalDrag = { change, _ ->
+                val index = ((change.position.x / size.width) * itemCount).toInt().coerceIn(0, itemCount - 1)
+                if (dragIndex != index) {
+                    dragIndex = index
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            },
+            onDragEnd = {
+                dragIndex?.let(onSelect)
+                dragIndex = null
+            },
+            onDragCancel = { dragIndex = null }
+        )
+    }
+    content(dragIndex ?: selectedIndex, dragModifier)
+}
+
+@Composable
 private fun MaterialBottomNavigation(
     selectedIndex: Int,
     onItemClick: (Int) -> Unit
 ) {
-    NavigationBar {
-        MainScreen.entries.forEachIndexed { index, screen ->
-            val isSelected = selectedIndex == index
+    SwipeableNavBar(MainScreen.entries.size, selectedIndex, onItemClick) { activeIndex, dragModifier ->
+        NavigationBar(modifier = dragModifier) {
+            MainScreen.entries.forEachIndexed { index, screen ->
+                val isSelected = activeIndex == index
 
-            NavigationBarItem(
-                icon = {
-                    Icon(
-                        imageVector = mainScreenIcon(screen, isSelected),
-                        contentDescription = stringResource(screen.labelRes),
-                        modifier = Modifier.size(24.dp)
-                    )
-                },
-                label = {
-                    Text(text = stringResource(screen.labelRes))
-                },
-                selected = isSelected,
-                onClick = { onItemClick(index) }
-            )
+                NavigationBarItem(
+                    icon = {
+                        Icon(
+                            imageVector = mainScreenIcon(screen, isSelected),
+                            contentDescription = stringResource(screen.labelRes),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    },
+                    label = {
+                        Text(text = stringResource(screen.labelRes))
+                    },
+                    selected = isSelected,
+                    onClick = { onItemClick(index) }
+                )
+            }
         }
     }
 }
@@ -162,6 +204,7 @@ private fun LiquidGlassBottomNavigation(
         if (dark) listOf(Color(0x80FFFFFF), Color(0x1AFFFFFF))
         else listOf(Color(0xFFFFFFFF), Color(0x40FFFFFF))
     )
+    SwipeableNavBar(MainScreen.entries.size, selectedIndex, onItemClick) { activeIndex, dragModifier ->
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -170,7 +213,7 @@ private fun LiquidGlassBottomNavigation(
         contentAlignment = Alignment.Center
     ) {
         Row(
-            modifier = Modifier
+            modifier = dragModifier
                 .fillMaxWidth()
                 .height(66.dp)
                 .clip(CouiCapsuleShape)
@@ -180,7 +223,7 @@ private fun LiquidGlassBottomNavigation(
             verticalAlignment = Alignment.CenterVertically
         ) {
             MainScreen.entries.forEachIndexed { index, screen ->
-                val selected = index == selectedIndex
+                val selected = index == activeIndex
                 val contentColor = if (selected) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -224,6 +267,7 @@ private fun LiquidGlassBottomNavigation(
                 }
             }
         }
+    }
     }
 }
 

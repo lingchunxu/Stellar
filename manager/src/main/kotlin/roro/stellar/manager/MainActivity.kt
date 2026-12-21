@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import roro.stellar.manager.ui.theme.LocalBottomBarInset
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
@@ -263,10 +264,11 @@ private fun MainScreenContent(
             selectedIndex = index
             val route = MainScreen.entries[index].route
             navController.navigate(route) {
-                popUpTo(0) {
-                    inclusive = true
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
                 }
                 launchSingleTop = true
+                restoreState = true
             }
         }
     }

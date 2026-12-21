@@ -19,6 +19,8 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
@@ -119,11 +121,18 @@ fun TerminalScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showQuickExecuteDialog = true },
-                shape = AppShape.shapes.cardMedium
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(end = 16.dp, bottom = LocalBottomBarInset.current + 16.dp),
+                contentAlignment = Alignment.BottomEnd
             ) {
-                Icon(Icons.Outlined.Terminal, contentDescription = stringResource(R.string.quick_execute))
+                FloatingActionButton(
+                    onClick = { showQuickExecuteDialog = true },
+                    shape = AppShape.shapes.cardMedium
+                ) {
+                    Icon(Icons.Outlined.Terminal, contentDescription = stringResource(R.string.quick_execute))
+                }
             }
         }
     ) { paddingValues ->

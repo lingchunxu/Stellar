@@ -39,11 +39,12 @@ fun SettingsCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val colors = CouiPageDefaults.themeColors()
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(CouiPageDefaults.shape)
-            .background(CouiPageDefaults.themeColors().card),
+            .background(colors.card),
         content = content
     )
 }
@@ -60,6 +61,7 @@ fun SettingsSwitchCard(
     iconColor: Color = MaterialTheme.colorScheme.primary,
     enabled: Boolean = true
 ) {
+    val colors = CouiPageDefaults.themeColors()
     SettingsCard(modifier = modifier) {
         Item(
             modifier = Modifier.fillMaxWidth(),
@@ -88,7 +90,7 @@ fun SettingsSwitchCard(
                 CouiText(
                     text = subtitle,
                     kind = CouiTextKind.ItemSummary,
-                    color = CouiPageDefaults.themeColors().summary,
+                    color = colors.summary,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -106,6 +108,7 @@ fun SettingsClickableCard(
     iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     iconColor: Color = MaterialTheme.colorScheme.primary
 ) {
+    val colors = CouiPageDefaults.themeColors()
     SettingsCard(modifier = modifier) {
         Item(
             modifier = Modifier.fillMaxWidth(),
@@ -120,7 +123,7 @@ fun SettingsClickableCard(
                 CouiIcon(
                     imageVector = Icons.Default.ExpandMore,
                     contentDescription = null,
-                    tint = CouiPageDefaults.themeColors().summary,
+                    tint = colors.summary,
                     modifier = Modifier.size(20.dp)
                 )
             },
@@ -136,7 +139,7 @@ fun SettingsClickableCard(
                 CouiText(
                     text = subtitle,
                     kind = CouiTextKind.ItemSummary,
-                    color = CouiPageDefaults.themeColors().summary,
+                    color = colors.summary,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -153,6 +156,7 @@ fun SettingsInnerSwitchRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    val colors = CouiPageDefaults.themeColors()
     Item(
         modifier = modifier.fillMaxWidth(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -177,7 +181,7 @@ fun SettingsInnerSwitchRow(
             CouiText(
                 text = subtitle,
                 kind = CouiTextKind.ItemSummary,
-                color = CouiPageDefaults.themeColors().summary,
+                color = colors.summary,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -201,6 +205,7 @@ fun SettingsExpandableCard(
         label = "expand_arrow"
     )
 
+    val colors = CouiPageDefaults.themeColors()
     SettingsCard(modifier = modifier) {
         Item(
             modifier = Modifier.fillMaxWidth(),
@@ -215,7 +220,7 @@ fun SettingsExpandableCard(
                 CouiIcon(
                     imageVector = Icons.Default.ExpandMore,
                     contentDescription = null,
-                    tint = CouiPageDefaults.themeColors().summary,
+                    tint = colors.summary,
                     modifier = Modifier
                         .size(20.dp)
                         .rotate(rotationAngle)
@@ -233,7 +238,7 @@ fun SettingsExpandableCard(
                 CouiText(
                     text = subtitle,
                     kind = CouiTextKind.ItemSummary,
-                    color = CouiPageDefaults.themeColors().summary,
+                    color = colors.summary,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
