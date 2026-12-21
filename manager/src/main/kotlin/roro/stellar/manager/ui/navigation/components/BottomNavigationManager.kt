@@ -131,19 +131,23 @@ private fun SwipeableNavBar(
     itemCount: Int,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
+    edgePaddingPx: Float = 0f,
     content: @Composable (activeIndex: Int, dragModifier: Modifier) -> Unit
 ) {
     var dragIndex by remember { mutableStateOf<Int?>(null) }
     val haptics = LocalHapticFeedback.current
-    val dragModifier = Modifier.pointerInput(itemCount) {
+    val dragModifier = Modifier.pointerInput(itemCount, edgePaddingPx) {
+        fun indexAt(x: Float): Int {
+            val usable = (size.width - edgePaddingPx * 2f).coerceAtLeast(1f)
+            return (((x - edgePaddingPx) / usable) * itemCount).toInt().coerceIn(0, itemCount - 1)
+        }
         detectHorizontalDragGestures(
             onDragStart = { offset ->
-                val index = ((offset.x / size.width) * itemCount).toInt().coerceIn(0, itemCount - 1)
-                dragIndex = index
+                dragIndex = indexAt(offset.x)
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             },
             onHorizontalDrag = { change, _ ->
-                val index = ((change.position.x / size.width) * itemCount).toInt().coerceIn(0, itemCount - 1)
+                val index = indexAt(change.position.x)
                 if (dragIndex != index) {
                     dragIndex = index
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -204,16 +208,17 @@ private fun LiquidGlassBottomNavigation(
         if (dark) listOf(Color(0x80FFFFFF), Color(0x1AFFFFFF))
         else listOf(Color(0xFFFFFFFF), Color(0x40FFFFFF))
     )
-    SwipeableNavBar(MainScreen.entries.size, selectedIndex, onItemClick) { activeIndex, dragModifier ->
+    val edgePaddingPx = with(LocalDensity.current) { 20.dp.toPx() }
+    SwipeableNavBar(MainScreen.entries.size, selectedIndex, onItemClick, edgePaddingPx) { activeIndex, dragModifier ->
     Box(
-        modifier = Modifier
+        modifier = dragModifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
-            modifier = dragModifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .height(66.dp)
                 .clip(CouiCapsuleShape)

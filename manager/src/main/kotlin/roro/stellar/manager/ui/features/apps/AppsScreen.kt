@@ -77,6 +77,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -843,7 +844,7 @@ fun AppListItem(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
                     .combinedClickable(
                         onClick = {
                             if (isSelectionMode) {
@@ -862,13 +863,13 @@ fun AppListItem(
                         bitmap = bitmap,
                         contentDescription = null,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(44.dp)
                             .clip(AppShape.shapes.iconSmall)
                     )
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(44.dp)
                             .clip(AppShape.shapes.iconSmall)
                     )
                 }
@@ -885,7 +886,7 @@ fun AppListItem(
                     )
                     Text(
                         text = packageName,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

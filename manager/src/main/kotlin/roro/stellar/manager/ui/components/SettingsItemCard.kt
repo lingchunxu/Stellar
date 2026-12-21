@@ -65,6 +65,11 @@ fun SettingsSwitchCard(
     SettingsCard(modifier = modifier) {
         Item(
             modifier = Modifier.fillMaxWidth(),
+            iconSize = 40.dp,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = 18.dp,
+                vertical = 14.dp
+            ),
             icon = {
                 IconContainer(
                     icon = icon,
@@ -112,6 +117,11 @@ fun SettingsClickableCard(
     SettingsCard(modifier = modifier) {
         Item(
             modifier = Modifier.fillMaxWidth(),
+            iconSize = 40.dp,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = 18.dp,
+                vertical = 14.dp
+            ),
             icon = {
                 IconContainer(
                     icon = icon,
@@ -209,6 +219,11 @@ fun SettingsExpandableCard(
     SettingsCard(modifier = modifier) {
         Item(
             modifier = Modifier.fillMaxWidth(),
+            iconSize = 40.dp,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = 18.dp,
+                vertical = 14.dp
+            ),
             icon = {
                 IconContainer(
                     icon = icon,

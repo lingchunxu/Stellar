@@ -263,7 +263,7 @@ private fun CommandCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(20.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -309,7 +309,7 @@ private fun CommandCard(
             ) {
                 Text(
                     text = item.command,
-                    modifier = Modifier.padding(10.dp),
+                    modifier = Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp
@@ -330,7 +330,7 @@ private fun CommandCard(
                     onClick = onExecute,
                     modifier = Modifier
                         .weight(1f)
-                        .height(36.dp),
+                        .height(40.dp),
                     enabled = !isRunning
                 ) {
                     Icon(
@@ -342,7 +342,7 @@ private fun CommandCard(
 
                 CouiButton(
                     onClick = onEdit,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Edit,
@@ -353,7 +353,7 @@ private fun CommandCard(
 
                 CouiButton(
                     onClick = onDelete,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Delete,

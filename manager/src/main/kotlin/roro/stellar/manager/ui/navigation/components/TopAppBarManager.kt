@@ -7,7 +7,9 @@ import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.itos.coui.theme.LocalCouiDarkTheme
 import com.itos.coui.topappbar.CouiTopAppBarDefaults
 import com.itos.coui.topappbar.CouiTopAppBarScrollBehavior
@@ -59,7 +61,9 @@ fun StandardLargeTopAppBar(
         navigationIcon = navigationIcon,
         actions = { actions() },
         scrollBehavior = scrollBehavior,
-        dark = dark
+        dark = dark,
+        expandedTitleStyle = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.Bold),
+        collapsedTitleStyle = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
     )
 }
 
@@ -72,7 +76,10 @@ fun FixedTopAppBar(
     val dark = LocalCouiDarkTheme.current ?: isSystemInDarkTheme()
     TopAppBar(
         title = {
-            Text(text = title, fontWeight = FontWeight.Bold)
+            Text(
+                text = title,
+                style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            )
         },
         navigationIcon = navigationIcon,
         actions = { actions() },
