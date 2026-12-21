@@ -27,29 +27,31 @@ Stellar 是基于 Shizuku 的分支项目，是一个特权 API 框架，支持�
 
 ## 集成步骤
 
-### 1. 添加依赖
+### 1. 引入 API 模块
 
-在 `settings.gradle` 中添加 JitPack 仓库：
+Stellar 不再单独发布 JitPack 形式的 Stellar-API SDK，API 源码直接内联在本仓库的 `api/` 目录中。请在 `settings.gradle` 中把所需模块指向该目录：
 
 ```gradle
-dependencyResolutionManagement {
-    repositories {
-        google()
-        mavenCentral()
-        maven { url 'https://jitpack.io' }
-    }
-}
+include ':aidl'
+project(':aidl').projectDir = file('path/to/Stellar/api/aidl')
+include ':shared'
+project(':shared').projectDir = file('path/to/Stellar/api/shared')
+include ':api'
+project(':api').projectDir = file('path/to/Stellar/api/api')
+include ':provider'
+project(':provider').projectDir = file('path/to/Stellar/api/provider')
 ```
 
-在 `build.gradle` 中添加依赖：
+在 `build.gradle` 中添加模块依赖：
 
 ```gradle
 dependencies {
-    implementation 'com.github.roro2239.Stellar-API:<版本号>'
+    implementation project(':api')
+    implementation project(':provider')
 }
 ```
 
-> 将 `<版本号>` 替换为 [![JitPack](https://jitpack.io/v/roro2239/Stellar-API.svg)](https://jitpack.io/#roro2239/Stellar-API) 显示的最新版本号
+> 将 `path/to/Stellar` 替换为本仓库在本地的实际路径，或直接把 `api/` 下的模块作为源码引入你的工程。
 
 ### 2. 配置 AndroidManifest
 
@@ -871,20 +873,9 @@ Stellar 是基于 Shizuku 的分支项目，因此 API 设计高度相似，迁�
 // implementation 'dev.rikka.shizuku:api:13.1.5'
 // implementation 'dev.rikka.shizuku:provider:13.1.5'
 
-// 添加 Stellar 依赖
-implementation 'com.github.roro2239.Stellar-API:<版本号>'
-```
-
-同时在 `settings.gradle` 中添加 JitPack 仓库：
-
-```gradle
-dependencyResolutionManagement {
-    repositories {
-        google()
-        mavenCentral()
-        maven { url 'https://jitpack.io' }
-    }
-}
+// 添加 Stellar API 模块依赖（源码位于本仓库 api/ 目录）
+implementation project(':api')
+implementation project(':provider')
 ```
 
 #### 步骤 2：更新 AndroidManifest

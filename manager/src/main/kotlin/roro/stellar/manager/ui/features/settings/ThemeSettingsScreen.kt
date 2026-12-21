@@ -1,5 +1,6 @@
 package roro.stellar.manager.ui.features.settings
 
+import com.itos.coui.icons.CouiIcons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,7 +87,7 @@ internal fun ThemeSettingsScreen(onBackClick: () -> Unit) {
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         CouiIcon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = CouiIcons.Filled.Back,
                             contentDescription = stringResource(R.string.back)
                         )
                     }

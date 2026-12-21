@@ -1,5 +1,6 @@
 package roro.stellar.manager.ui.features.manager
 
+import com.itos.coui.icons.CouiIcons
 import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.widget.Toast
@@ -349,7 +350,7 @@ private fun LogsTopBar(
         navigationIcon = {
             IconButton(onClick = onBackClick) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = CouiIcons.Filled.Back,
                     contentDescription = stringResource(R.string.back)
                 )
             }
@@ -385,7 +386,7 @@ private fun LogsTopBarActions(
             color = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             Icon(
-                imageVector = Icons.Default.DeleteOutline,
+                imageVector = CouiIcons.Filled.Delete,
                 contentDescription = stringResource(R.string.clear_logs),
                 modifier = Modifier.padding(8.dp).size(20.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -447,7 +448,7 @@ private fun SearchBar(searchQuery: String, onSearchQueryChange: (String) -> Unit
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Default.Search,
+                imageVector = CouiIcons.Outlined.Search,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
@@ -524,7 +525,7 @@ private fun EmptyLogsView() {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
-                    imageVector = Icons.Default.Search,
+                    imageVector = CouiIcons.Outlined.Search,
                     contentDescription = null,
                     modifier = Modifier.size(48.dp),
                     tint = MaterialTheme.colorScheme.outline

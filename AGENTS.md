@@ -107,7 +107,7 @@ shizuku/     → Shizuku 兼容层
 
 - SDK、JVM、NDK 及插件配置以根 `build.gradle`、`settings.gradle` 和对应模块构建文件为准。
 - Manager 依赖见 `manager/manager.versions.toml`，Server 依赖见 `server/server.versions.toml`。
-- API 与示例依赖见 `api/api.versions.toml`、`api/demo/demo.versions.toml`；根 `gradle/libs.versions.toml` 管理共享依赖。
+- API 依赖见 `api/api.versions.toml`；根 `gradle/libs.versions.toml` 管理共享依赖。
 - 只在涉及对应依赖或模块时读取，不在本文重复维护易漂移的版本表。
 
 ## 版本号规则
@@ -119,12 +119,11 @@ shizuku/     → Shizuku 兼容层
 ## CI/CD
 
 - `.github/workflows/manager-ci.yml`：Manager 构建 CI
-- `.github/workflows/publish.yml`：发布流程
 - `.github/workflows/sync-release-gitee.yml`：同步 Release 到 Gitee
 
 ## 注意事项
 
-- `local.properties` 中设置 `api.useLocal=true` + `api.dir=路径` 可切换到本地 API 源码
+- API 源码内联在 `api/` 目录，不再作为独立子模块或 JitPack SDK 发布
 - JitPack 环境下（`JITPACK=true`）不包含 manager 和 server 模块
 - Shizuku 兼容层自动拒绝来自 Shizuku Manager 的请求
 - 更新检查使用 GitHub API（国内用户走 Gitee 渠道）

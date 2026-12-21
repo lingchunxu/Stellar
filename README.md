@@ -50,11 +50,12 @@ Stellar 相比原版 Shizuku 进行了以下核心改进：
 
 Stellar 对用户界面进行了全面重构，带来更现代、更直观的使用体验：
 
-- **全新授权管理界面** - 采用 Material Design 3 设计语言，打造简洁优雅的授权管理中心
+- **COUI-Kit 17.0.1 原生界面** - 界面整体迁移到 ColorOS 17 风格的 COUI 组件库（Group / Item / Button / TextField / Switch / Dialog / 顶栏与底栏等），并使用 `coui-icons` 原生图标
+- **全新授权管理界面** - 简洁优雅的授权管理中心，权限状态一目了然
 - **授权页面焕新** - 重新设计授权交互流程，操作更加流畅自然
-- **权限可视化展示** - 授权页清晰呈现各项细分权限，用户一目了然
 - **应用列表优化** - 改进已授权应用列表，权限状态一览无余
 - **引导流程升级** - 重新设计启动引导页面，新用户上手更轻松
+- **系统要求** - 仅支持 Android 12 及以上（minSdk 31）
 
 ## 与 Shizuku 的主要区别
 
@@ -146,14 +147,14 @@ su (root) → libchid.so 2000 → libstellar.so --apk=...
 
 ### 集成 Stellar 到你的应用
 
-查看完整的集成指南和 API 文档：
+API 源码已内联在本仓库的 `api/` 目录中（`:aidl`、`:shared`、`:api`、`:provider`、`:userservice`），不再作为独立的 Stellar-API 子模块或 JitPack SDK 发布。
 
 - **[API 集成指南](INTEGRATION_GUIDE.md)** - 完整的集成步骤、API 参考和代码示例
 - **[从 Shizuku 迁移](INTEGRATION_GUIDE.md#从-shizuku-迁移)** - 详细的迁移步骤和 API 对比
 
 ### 基本使用流程
 
-1. 添加 JitPack 依赖：`com.github.roro2239:Stellar-API:latest.release`
+1. 在 `settings.gradle` 中引入本仓库 `api/` 下的模块，并依赖 `project(':api')` 与 `project(':provider')`
 2. 配置 `StellarProvider` 到 AndroidManifest
 3. 初始化 Stellar 并请求权限
 4. 使用 Stellar API 执行特权操作

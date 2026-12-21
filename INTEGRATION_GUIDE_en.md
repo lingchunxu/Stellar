@@ -27,29 +27,31 @@ Stellar is a fork of Shizuku — a privileged API framework that allows privileg
 
 ## Integration Steps
 
-### 1. Add the Dependency
+### 1. Include the API modules
 
-Add the JitPack repository to `settings.gradle`:
+Stellar no longer publishes a standalone JitPack Stellar-API SDK; the API sources are vendored in the `api/` directory of this repository. Point the modules at that directory in `settings.gradle`:
 
 ```gradle
-dependencyResolutionManagement {
-    repositories {
-        google()
-        mavenCentral()
-        maven { url 'https://jitpack.io' }
-    }
-}
+include ':aidl'
+project(':aidl').projectDir = file('path/to/Stellar/api/aidl')
+include ':shared'
+project(':shared').projectDir = file('path/to/Stellar/api/shared')
+include ':api'
+project(':api').projectDir = file('path/to/Stellar/api/api')
+include ':provider'
+project(':provider').projectDir = file('path/to/Stellar/api/provider')
 ```
 
-Add the dependency to `build.gradle`:
+Add the module dependencies in `build.gradle`:
 
 ```gradle
 dependencies {
-    implementation 'com.github.roro2239.Stellar-API:<version>'
+    implementation project(':api')
+    implementation project(':provider')
 }
 ```
 
-> Replace `<version>` with the latest version shown at [![JitPack](https://jitpack.io/v/roro2239/Stellar-API.svg)](https://jitpack.io/#roro2239/Stellar-API)
+> Replace `path/to/Stellar` with the local path of this repository, or copy the modules under `api/` directly into your project.
 
 ### 2. Configure AndroidManifest
 
@@ -872,20 +874,9 @@ Stellar is a fork of Shizuku, so the API design is highly similar and migration 
 // implementation 'dev.rikka.shizuku:api:13.1.5'
 // implementation 'dev.rikka.shizuku:provider:13.1.5'
 
-// Add Stellar dependency
-implementation 'com.github.roro2239.Stellar-API:<version>'
-```
-
-Also add the JitPack repository to `settings.gradle`:
-
-```gradle
-dependencyResolutionManagement {
-    repositories {
-        google()
-        mavenCentral()
-        maven { url 'https://jitpack.io' }
-    }
-}
+// Add Stellar API module dependencies (sources vendored under api/)
+implementation project(':api')
+implementation project(':provider')
 ```
 
 #### Step 2: Update AndroidManifest

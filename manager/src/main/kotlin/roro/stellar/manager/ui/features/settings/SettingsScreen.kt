@@ -1,5 +1,6 @@
 package roro.stellar.manager.ui.features.settings
 
+import com.itos.coui.icons.CouiIcons
 import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
@@ -53,19 +54,14 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.BasicAlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import com.itos.coui.layout.Scaffold
 import androidx.compose.material3.Surface
 import com.itos.coui.switch.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -116,7 +112,11 @@ import roro.stellar.manager.ui.components.LocalScreenConfig
 import roro.stellar.manager.ui.components.SettingsClickableCard
 import roro.stellar.manager.ui.components.SettingsExpandableCard
 import roro.stellar.manager.ui.components.SettingsInnerSwitchRow
+import roro.stellar.manager.ui.components.SettingsCard
 import roro.stellar.manager.ui.components.SettingsSwitchCard
+import com.itos.coui.button.Button as CouiButton
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.textfield.TextField as CouiTextField
 import roro.stellar.manager.ui.components.StellarSegmentedSelector
 import roro.stellar.manager.ui.navigation.components.StandardLargeTopAppBar
 import roro.stellar.manager.ui.navigation.components.createTopAppBarScrollBehavior
@@ -626,13 +626,7 @@ fun SettingsScreen(
             }
 
             item(span = { GridItemSpan(gridColumns) }) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ),
-                    shape = AppShape.shapes.cardMedium
-                ) {
+                SettingsCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -715,28 +709,26 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.Top
                             ) {
-                                OutlinedTextField(
+                                CouiTextField(
                                     value = tcpipPort,
                                     onValueChange = { newValue ->
                                         if (newValue.isEmpty() || newValue.all { it.isDigit() }) {
                                             tcpipPort = newValue
                                         }
                                     },
-                                    label = { Text(stringResource(R.string.port_number)) },
-                                    placeholder = { Text(stringResource(R.string.port_example)) },
+                                    title = stringResource(R.string.port_number),
+                                    placeholder = stringResource(R.string.port_example),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                    shape = AppShape.shapes.inputField
+                                    modifier = Modifier.weight(1f)
                                 )
 
-                                Button(
+                                CouiButton(
                                     onClick = {
                                         if (tcpipPort.isEmpty()) {
                                             val randomPort = PortBlacklistUtils.generateSafeRandomPort(1000, 9999, 100)
                                             if (randomPort == -1) {
                                                 Toast.makeText(context, context.getString(R.string.cannot_generate_safe_port_manual), Toast.LENGTH_SHORT).show()
-                                                return@Button
+                                                return@CouiButton
                                             }
                                             tcpipPort = randomPort.toString()
                                         }
@@ -744,7 +736,7 @@ fun SettingsScreen(
                                         val port = tcpipPort.toIntOrNull()
                                         if (port == null || port !in 1..65535) {
                                             Toast.makeText(context, context.getString(R.string.port_invalid), Toast.LENGTH_SHORT).show()
-                                            return@Button
+                                            return@CouiButton
                                         }
 
                                         if (PortBlacklistUtils.isPortBlacklisted(port)) {
@@ -761,8 +753,7 @@ fun SettingsScreen(
                                     },
                                     modifier = Modifier
                                         .padding(top = 8.dp)
-                                        .height(56.dp),
-                                    shape = AppShape.shapes.buttonMedium
+                                        .height(56.dp)
                                 ) {
                                     Text(stringResource(R.string.confirm))
                                 }
@@ -799,7 +790,7 @@ fun SettingsScreen(
                     6 to "Error"
                 )
                 SettingsExpandableCard(
-                    icon = Icons.Default.Info,
+                    icon = CouiIcons.Filled.Info,
                     title = stringResource(R.string.log_settings),
                     subtitle = stringResource(R.string.log_settings_subtitle),
                     expanded = logOptionsExpanded,
@@ -892,13 +883,7 @@ fun SettingsScreen(
             }
 
             item(span = { GridItemSpan(gridColumns) }) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ),
-                    shape = AppShape.shapes.cardMedium
-                ) {
+                SettingsCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -918,7 +903,7 @@ fun SettingsScreen(
                              contentAlignment = Alignment.Center
                          ) {
                              Icon(
-                                 imageVector = Icons.Default.Info,
+                                 imageVector = CouiIcons.Filled.Info,
                                  contentDescription = null,
                                  tint = MaterialTheme.colorScheme.primary,
                                  modifier = Modifier.size(22.dp)
@@ -948,7 +933,7 @@ fun SettingsScreen(
                          modifier = Modifier.fillMaxWidth(),
                          horizontalArrangement = Arrangement.spacedBy(8.dp)
                      ) {
-                         Button(
+                         CouiButton(
                              onClick = {
                                  val intent = Intent(Intent.ACTION_VIEW, "https://github.com/RikkaApps/Shizuku".toUri())
                                  try {
@@ -957,8 +942,7 @@ fun SettingsScreen(
                                      Toast.makeText(context, context.getString(R.string.cannot_open_browser), Toast.LENGTH_SHORT).show()
                                  }
                              },
-                             modifier = Modifier.weight(1f),
-                             shape = AppShape.shapes.buttonMedium
+                             modifier = Modifier.weight(1f)
                          ) {
                              Icon(
                                  painter = painterResource(R.drawable.ic_github),
@@ -969,7 +953,7 @@ fun SettingsScreen(
                              Text("Shizuku", modifier = Modifier.padding(vertical = 4.dp))
                          }
 
-                         Button(
+                         CouiButton(
                              onClick = {
                                  val intent = Intent(Intent.ACTION_VIEW, "https://github.com/lingchunxu/Stellar".toUri())
                                  try {
@@ -978,8 +962,7 @@ fun SettingsScreen(
                                      Toast.makeText(context, context.getString(R.string.cannot_open_browser), Toast.LENGTH_SHORT).show()
                                  }
                              },
-                             modifier = Modifier.weight(1f),
-                             shape = AppShape.shapes.buttonMedium
+                             modifier = Modifier.weight(1f)
                          ) {
                              Icon(
                                  painter = painterResource(R.drawable.ic_github),
@@ -1081,10 +1064,10 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = { showAccessibilityHintDialog = false }) {
+                        CouiButton(style = CouiButtonStyle.Transparent, onClick = { showAccessibilityHintDialog = false }) {
                             Text(stringResource(android.R.string.cancel))
                         }
-                        TextButton(onClick = {
+                        CouiButton(style = CouiButtonStyle.Transparent, onClick = {
                             showAccessibilityHintDialog = false
                             savePreference(StellarSettings.ACCESSIBILITY_AUTO_START_PROMPTED, true)
                             bootBroadcastAccessibilityEnabled = true
@@ -1124,10 +1107,10 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = { showBootGuideDialog = false }) {
+                        CouiButton(style = CouiButtonStyle.Transparent, onClick = { showBootGuideDialog = false }) {
                             Text(stringResource(android.R.string.cancel))
                         }
-                        TextButton(onClick = {
+                        CouiButton(style = CouiButtonStyle.Transparent, onClick = {
                             showBootGuideDialog = false
                             val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                 data = "package:${context.packageName}".toUri()
@@ -1164,10 +1147,10 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = { showScriptInstallDialog = false }) {
+                        CouiButton(style = CouiButtonStyle.Transparent, onClick = { showScriptInstallDialog = false }) {
                             Text(stringResource(android.R.string.cancel))
                         }
-                        TextButton(onClick = {
+                        CouiButton(style = CouiButtonStyle.Transparent, onClick = {
                             showScriptInstallDialog = false
                             scriptActionInProgress = true
                             scope.launch(Dispatchers.IO) {
@@ -1221,13 +1204,13 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = {
+                        CouiButton(style = CouiButtonStyle.Transparent, onClick = {
                             showScriptRemoveDialog = false
                             pendingBootModeAfterScriptRemoval = null
                         }) {
                             Text(stringResource(android.R.string.cancel))
                         }
-                        TextButton(onClick = {
+                        CouiButton(style = CouiButtonStyle.Transparent, onClick = {
                             showScriptRemoveDialog = false
                             scriptActionInProgress = true
                             scope.launch(Dispatchers.IO) {
@@ -1370,13 +1353,7 @@ private fun UpdateCard(
     currentSource: UpdateSource?,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        ),
-        shape = AppShape.shapes.cardMedium
-    ) {
+    SettingsCard(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1444,7 +1421,7 @@ private fun UpdateCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Info,
+                                imageVector = CouiIcons.Filled.Info,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(14.dp)
@@ -1467,11 +1444,10 @@ private fun UpdateCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Button(
+            CouiButton(
                 onClick = onCheckUpdate,
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !isCheckingUpdate,
-                shape = AppShape.shapes.buttonMedium
+                enabled = !isCheckingUpdate
             ) {
                 Icon(
                     imageVector = Icons.Default.Refresh,
@@ -1562,18 +1538,17 @@ private fun NewVersionDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TextButton(
+                    CouiButton(style = CouiButtonStyle.Transparent, 
                         onClick = onDismiss,
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(stringResource(R.string.cancel))
                     }
 
-                    Button(
+                    CouiButton(
                         onClick = if (downloadError != null) onOpenBrowser else onDownload,
                         enabled = update.downloadUrl.isNotEmpty() && !isDownloading,
-                        modifier = Modifier.weight(1f),
-                        shape = AppShape.shapes.buttonMedium
+                        modifier = Modifier.weight(1f)
                     ) {
                         Text(stringResource(if (downloadError != null) R.string.go_to_download else R.string.install))
                     }
@@ -1608,12 +1583,11 @@ private fun UpdateSourceDialog(
                 Spacer(modifier = Modifier.height(AppSpacing.sectionSpacing))
 
                 UpdateSource.entries.forEach { source ->
-                    Button(
+                    CouiButton(
                         onClick = { onSourceSelected(source) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        shape = AppShape.shapes.buttonMedium
+                            .padding(vertical = 4.dp)
                     ) {
                         Text(source.displayName)
                     }
@@ -1625,7 +1599,7 @@ private fun UpdateSourceDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onDismiss) {
+                    CouiButton(style = CouiButtonStyle.Transparent, onClick = onDismiss) {
                         Text(stringResource(R.string.cancel))
                     }
                 }

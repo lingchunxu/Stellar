@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Contrast
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -26,8 +23,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.itos.coui.effect.CouiFloatingRenderer
+import com.itos.coui.icons.CouiIcons
 import com.itos.coui.navigation.CouiNavigationBarAction
 import com.itos.coui.navigation.CouiNavigationBarDefaults
 import com.itos.coui.navigation.CouiNavigationItem
@@ -39,6 +38,14 @@ import roro.stellar.manager.ui.features.manager.ManagerActivity
 import roro.stellar.manager.ui.navigation.routes.MainScreen
 import roro.stellar.manager.ui.theme.ThemeMode
 import roro.stellar.manager.ui.theme.ThemePreferences
+
+@Composable
+private fun mainScreenIcon(screen: MainScreen, filled: Boolean): ImageVector = when (screen) {
+    MainScreen.Home -> CouiIcons.Filled.ShieldCheck
+    MainScreen.Apps -> CouiIcons.Filled.Grid
+    MainScreen.Terminal -> if (filled) screen.iconFilled else screen.icon
+    MainScreen.Settings -> if (filled) CouiIcons.Filled.Setting else CouiIcons.Outlined.Setting
+}
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
@@ -52,12 +59,12 @@ private fun CouiBottomNavigation(
     val items = MainScreen.entries.map { screen ->
         CouiNavigationItem(
             stringResource(screen.labelRes),
-            screen.icon,
-            screen.iconFilled
+            mainScreenIcon(screen, false),
+            mainScreenIcon(screen, true)
         )
     }
     val themeToggleAction = CouiNavigationBarAction(
-        icon = Icons.Default.Contrast,
+        icon = CouiIcons.Filled.DarkLight,
         contentDescription = stringResource(R.string.toggle_theme_mode),
         onClick = {
             val next = when (ThemePreferences.themeMode.value) {
@@ -69,7 +76,7 @@ private fun CouiBottomNavigation(
         }
     )
     val themeSettingsAction = CouiNavigationBarAction(
-        icon = Icons.Default.Palette,
+        icon = CouiIcons.Filled.Setting,
         contentDescription = stringResource(R.string.theme_settings),
         onClick = {
             context.startActivity(ManagerActivity.createThemeSettingsIntent(context))
@@ -109,7 +116,7 @@ private fun MaterialBottomNavigation(
             NavigationBarItem(
                 icon = {
                     Icon(
-                        imageVector = if (isSelected) screen.iconFilled else screen.icon,
+                        imageVector = mainScreenIcon(screen, isSelected),
                         contentDescription = stringResource(screen.labelRes),
                         modifier = Modifier.size(24.dp)
                     )
@@ -155,7 +162,7 @@ fun StandardNavigationRail(
                 NavigationRailItem(
                     icon = {
                         Icon(
-                            imageVector = if (isSelected) screen.iconFilled else screen.icon,
+                            imageVector = mainScreenIcon(screen, isSelected),
                             contentDescription = stringResource(screen.labelRes),
                             modifier = Modifier.size(24.dp)
                         )

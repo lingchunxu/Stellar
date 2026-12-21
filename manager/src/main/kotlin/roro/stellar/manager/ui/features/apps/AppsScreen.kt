@@ -1,5 +1,6 @@
 package roro.stellar.manager.ui.features.apps
 
+import com.itos.coui.icons.CouiIcons
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.content.pm.PackageInfo
@@ -13,6 +14,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,9 +42,6 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
@@ -52,8 +51,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.itos.coui.layout.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -96,7 +93,10 @@ import roro.stellar.manager.domain.apps.AppType
 import roro.stellar.manager.domain.apps.AppsViewModel
 import roro.stellar.manager.ui.components.LocalScreenConfig
 import roro.stellar.manager.ui.components.StellarInfoDialog
+import roro.stellar.manager.ui.components.SettingsCard
 import roro.stellar.manager.ui.components.StellarSegmentedSelector
+import com.itos.coui.checkbox.Checkbox as CouiCheckbox
+import com.itos.coui.topappbar.TopAppBar as CouiTopAppBar
 import roro.stellar.manager.ui.navigation.components.StandardLargeTopAppBar
 import roro.stellar.manager.ui.navigation.components.createTopAppBarScrollBehavior
 import roro.stellar.manager.ui.theme.AppShape
@@ -198,16 +198,13 @@ fun AppsScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             if (isSearching) {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ),
+                CouiTopAppBar(
                     navigationIcon = {
                         IconButton(onClick = {
                             isSearching = false
                             searchQuery = ""
                         }) {
-                            Icon(Icons.Default.Close, contentDescription = null)
+                            Icon(CouiIcons.Filled.Close, contentDescription = null)
                         }
                     },
                     title = {
@@ -277,7 +274,7 @@ fun AppsScreen(
                                         isSearching = true
                                     }
                                 }) {
-                                    Icon(Icons.Default.Search, contentDescription = null)
+                                    Icon(CouiIcons.Outlined.Search, contentDescription = null)
                                 }
                                 IconButton(onClick = {
                                     isSelectionMode = !isSelectionMode
@@ -612,7 +609,7 @@ fun AppsScreen(
                                 containerColor = MaterialTheme.colorScheme.errorContainer,
                                 elevation = FloatingActionButtonDefaults.elevation(2.dp, 2.dp, 2.dp, 2.dp)
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(22.dp))
+                                Icon(CouiIcons.Filled.Close, contentDescription = null, modifier = Modifier.size(22.dp))
                             }
                         }
                     }
@@ -836,14 +833,10 @@ fun AppListItem(
     )
 
     Box(modifier = Modifier.fillMaxWidth()) {
-        Card(
+        SettingsCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = cardPaddingStart),
-            shape = AppShape.shapes.cardMedium,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer
-            )
+                .padding(start = cardPaddingStart)
         ) {
             val rotation by animateFloatAsState(targetValue = if (expanded) 90f else 0f, label = "")
             Row(
@@ -991,9 +984,9 @@ fun AppListItem(
                 .align(Alignment.CenterStart)
                 .offset(x = (-8).dp)
         ) {
-            Checkbox(
+            CouiCheckbox(
                 checked = isSelected,
-                onCheckedChange = onSelectionChange
+                modifier = Modifier.clickable { onSelectionChange(!isSelected) }
             )
         }
     }

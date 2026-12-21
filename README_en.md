@@ -146,14 +146,14 @@ su (root) → libchid.so 2000 → libstellar.so --apk=...
 
 ### Integrating Stellar into Your App
 
-See the full integration guide and API documentation:
+The API sources are vendored in the `api/` directory of this repository (`:aidl`, `:shared`, `:api`, `:provider`, `:userservice`) and are no longer published as a separate Stellar-API submodule or JitPack SDK.
 
 - **[API Integration Guide](INTEGRATION_GUIDE_en.md)** — complete integration steps, API reference, and code examples
 - **[Migrating from Shizuku](INTEGRATION_GUIDE_en.md#migrating-from-shizuku)** — detailed migration steps and API comparison
 
 ### Basic Usage
 
-1. Add the JitPack dependency: `com.github.roro2239:Stellar-API:latest.release`
+1. Include the modules under `api/` in `settings.gradle` and depend on `project(':api')` and `project(':provider')`
 2. Configure `StellarProvider` in your AndroidManifest
 3. Initialize Stellar and request permissions
 4. Use Stellar APIs to perform privileged operations

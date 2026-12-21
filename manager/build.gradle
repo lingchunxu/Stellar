@@ -282,6 +282,7 @@ dependencies {
     // COUI-Kit (ColorOS 17 style Compose UI); version matches the demo build.
     implementation 'io.github.itoseo:coui:17.0.1'
     implementation 'io.github.itoseo:coui-material3:17.0.1'
+    implementation 'io.github.itoseo:coui-icons:17.0.1'
 
     implementation managerLibs.bundles.kotlinxCoroutines
 

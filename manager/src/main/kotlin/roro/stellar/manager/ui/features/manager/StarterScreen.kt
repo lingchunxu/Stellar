@@ -1,5 +1,6 @@
 package roro.stellar.manager.ui.features.manager
 
+import com.itos.coui.icons.CouiIcons
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationManager
@@ -36,6 +37,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import com.itos.coui.layout.Scaffold
+import com.itos.coui.button.Button as CouiButton
+import com.itos.coui.button.CouiButtonStyle
+import roro.stellar.manager.ui.components.SettingsCard
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -171,7 +175,7 @@ internal fun StarterScreen(
                 title = if (isRoot) stringResource(R.string.root_start_title) else stringResource(R.string.wireless_debugging_start),
                 navigationIcon = {
                     IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                        Icon(CouiIcons.Filled.Back, contentDescription = stringResource(R.string.back))
                     }
                 }
             )
@@ -269,7 +273,7 @@ internal fun StarterScreen(
                         TimelineActionStep(
                             isLast = true,
                             title = stringResource(R.string.back),
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            icon = CouiIcons.Filled.Back,
                             onClick = onClose
                         )
                     }
@@ -353,10 +357,9 @@ private fun StepActionContent(
                 color = MaterialTheme.colorScheme.error
             )
             Spacer(Modifier.height(8.dp))
-            Button(
+            CouiButton(
                 onClick = { localNetworkPermissionLauncher.launch(LocalNetwork.PERMISSION) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = AppShape.shapes.cardMedium
             ) {
                 Text(stringResource(R.string.grant_permission), Modifier.padding(vertical = 4.dp))
             }
@@ -366,20 +369,18 @@ private fun StepActionContent(
         when (step.title) {
             stringResource(R.string.enable_wireless_debugging) -> {
                 if (viewModel.canEnableWirelessDebuggingDirectly()) {
-                    Button(
+                    CouiButton(
                         onClick = { viewModel.enableWirelessDebugging() },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = AppShape.shapes.cardMedium
                     ) {
                         Icon(Icons.Filled.Wifi, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.enable_wireless_debugging), Modifier.padding(vertical = 4.dp))
                     }
                 } else {
-                    Button(
+                    CouiButton(
                         onClick = { DeveloperOptions.open(context) },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = AppShape.shapes.cardMedium
                     ) {
                         Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
@@ -389,10 +390,9 @@ private fun StepActionContent(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                OutlinedButton(
+                CouiButton(style = CouiButtonStyle.Secondary, 
                     onClick = { viewModel.continueAfterSetup() },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = AppShape.shapes.cardMedium
                 ) {
                     Text(stringResource(R.string.already_enabled_continue), Modifier.padding(vertical = 4.dp))
                 }
@@ -400,7 +400,7 @@ private fun StepActionContent(
 
             stringResource(R.string.grant_notification_permission) -> {
                 if (!hasNotificationPermission) {
-                    Button(
+                    CouiButton(
                         onClick = {
                             if (atLeast33) {
                                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -416,7 +416,6 @@ private fun StepActionContent(
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = AppShape.shapes.cardMedium
                     ) {
                         Text(stringResource(R.string.grant_permission), Modifier.padding(vertical = 4.dp))
                     }
@@ -429,12 +428,7 @@ private fun StepActionContent(
                     android.os.SystemProperties.get("ro.mi.os.version.name").isNotEmpty()
                 }
                 if (isMiuiOrHyperOs) {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    SettingsCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.padding(12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -460,20 +454,18 @@ private fun StepActionContent(
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                 }
-                Button(
+                CouiButton(
                     onClick = { DeveloperOptions.open(context) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = AppShape.shapes.cardMedium
                 ) {
                     Text(stringResource(R.string.open_wireless_debugging_settings), Modifier.padding(vertical = 4.dp))
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                OutlinedButton(
+                CouiButton(style = CouiButtonStyle.Secondary, 
                     onClick = { viewModel.continueAfterSetup() },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = AppShape.shapes.cardMedium
                 ) {
                     Text(stringResource(R.string.pairing_done_continue), Modifier.padding(vertical = 4.dp))
                 }
@@ -542,7 +534,7 @@ private fun TimelineStep(
                         modifier = Modifier.size(16.dp)
                     )
                     isError -> Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = CouiIcons.Filled.Close,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onError,
                         modifier = Modifier.size(16.dp)
@@ -694,7 +686,7 @@ private fun TimelineLogCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (isSuccess) Icons.Default.Check else Icons.Default.Close,
+                    imageVector = if (isSuccess) Icons.Default.Check else CouiIcons.Filled.Close,
                     contentDescription = null,
                     tint = if (isSuccess) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError,
                     modifier = Modifier.size(16.dp)
@@ -754,7 +746,7 @@ private fun TimelineLogCard(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
-                    FilledTonalButton(
+                    CouiButton(style = CouiButtonStyle.Secondary, 
                         onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
                                 as android.content.ClipboardManager
@@ -794,8 +786,7 @@ private fun TimelineLogCard(
                             }
                             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Stellar Log", logText))
                             Toast.makeText(context, context.getString(R.string.log_copied), Toast.LENGTH_SHORT).show()
-                        },
-                        shape = AppShape.shapes.buttonSmall14
+                        }
                     ) {
                         Icon(
                             Icons.Filled.ContentCopy,

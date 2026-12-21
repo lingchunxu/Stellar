@@ -39,7 +39,12 @@ import roro.stellar.manager.R
 import roro.stellar.manager.db.AppDatabase
 import roro.stellar.manager.db.CommandEntity
 import roro.stellar.manager.ui.components.LocalScreenConfig
+import roro.stellar.manager.ui.components.SettingsCard
 import roro.stellar.manager.ui.components.StellarDialog
+import com.itos.coui.button.Button as CouiButton
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.layout.Item
+import com.itos.coui.textfield.TextField as CouiTextField
 import roro.stellar.manager.ui.navigation.components.StandardLargeTopAppBar
 import roro.stellar.manager.ui.navigation.components.createTopAppBarScrollBehavior
 import roro.stellar.manager.ui.theme.AppShape
@@ -243,13 +248,7 @@ private fun CommandCard(
     onDelete: () -> Unit,
     isRunning: Boolean
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = AppShape.shapes.cardLarge,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        )
-    ) {
+    SettingsCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -316,17 +315,12 @@ private fun CommandCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilledTonalIconButton(
+                CouiButton(
                     onClick = onExecute,
                     modifier = Modifier
                         .weight(1f)
                         .height(36.dp),
-                    enabled = !isRunning,
-                    shape = AppShape.shapes.buttonMedium,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.primary
-                    )
+                    enabled = !isRunning
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
@@ -335,10 +329,9 @@ private fun CommandCard(
                     )
                 }
 
-                FilledTonalIconButton(
+                CouiButton(
                     onClick = onEdit,
                     modifier = Modifier.size(36.dp),
-                    shape = AppShape.shapes.buttonMedium
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Edit,
@@ -347,14 +340,9 @@ private fun CommandCard(
                     )
                 }
 
-                FilledTonalIconButton(
+                CouiButton(
                     onClick = onDelete,
-                    modifier = Modifier.size(36.dp),
-                    shape = AppShape.shapes.buttonMedium,
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
+                    modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Delete,
@@ -369,23 +357,11 @@ private fun CommandCard(
 
 @Composable
 private fun AddCommandCard(onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = AppShape.shapes.cardLarge,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+    SettingsCard(modifier = Modifier.fillMaxWidth()) {
+        Item(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
+            icon = {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
@@ -400,9 +376,8 @@ private fun AddCommandCard(onClick: () -> Unit) {
                         modifier = Modifier.size(18.dp)
                     )
                 }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
+            },
+            title = {
                 Text(
                     text = stringResource(R.string.add_command),
                     style = MaterialTheme.typography.titleSmall,
@@ -410,24 +385,9 @@ private fun AddCommandCard(onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 52.dp),
-                shape = AppShape.shapes.cardMedium,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {}
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Box(modifier = Modifier.height(36.dp))
-        }
+        )
     }
 }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CreateCommandDialog(
@@ -454,35 +414,29 @@ private fun CreateCommandDialog(
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.dialogContentSpacing)) {
-            OutlinedTextField(
+            CouiTextField(
                 value = title,
                 onValueChange = { title = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.title_label)) },
-                placeholder = { Text(stringResource(R.string.command_name)) },
-                shape = AppShape.shapes.inputField,
-                singleLine = true
+                title = stringResource(R.string.title_label),
+                placeholder = stringResource(R.string.command_name),
             )
 
             if (selectedMode == CommandMode.FOLLOW_SERVICE_ONCE) {
-                OutlinedTextField(
+                CouiTextField(
                     value = maxExecutions,
                     onValueChange = { value -> maxExecutions = value.filter(Char::isDigit).take(4) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.command_max_executions)) },
-                    shape = AppShape.shapes.inputField,
-                    singleLine = true
-                )
+                    title = stringResource(R.string.command_max_executions),
+                    )
             }
 
-            OutlinedTextField(
+            CouiTextField(
                 value = command,
                 onValueChange = { command = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.command_label)) },
-                placeholder = { Text(stringResource(R.string.command_placeholder)) },
-                shape = AppShape.shapes.inputField,
-                singleLine = false,
+                title = stringResource(R.string.command_label),
+                placeholder = stringResource(R.string.command_placeholder),
                 maxLines = 3,
                 textStyle = LocalTextStyle.current.copy(
                     fontFamily = FontFamily.Monospace,
@@ -658,22 +612,18 @@ private fun EditCommandDialog(
                 )
             }
 
-            OutlinedTextField(
+            CouiTextField(
                 value = title,
                 onValueChange = { title = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.title_label)) },
-                shape = AppShape.shapes.inputField,
-                singleLine = true
+                title = stringResource(R.string.title_label),
             )
 
-            OutlinedTextField(
+            CouiTextField(
                 value = command,
                 onValueChange = { command = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.command_label)) },
-                shape = AppShape.shapes.inputField,
-                singleLine = false,
+                title = stringResource(R.string.command_label),
                 maxLines = 3,
                 textStyle = LocalTextStyle.current.copy(
                     fontFamily = FontFamily.Monospace,
@@ -682,14 +632,12 @@ private fun EditCommandDialog(
             )
 
             if (item.mode == CommandMode.FOLLOW_SERVICE_ONCE) {
-                OutlinedTextField(
+                CouiTextField(
                     value = maxExecutions,
                     onValueChange = { value -> maxExecutions = value.filter(Char::isDigit).take(4) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.command_max_executions)) },
-                    shape = AppShape.shapes.inputField,
-                    singleLine = true
-                )
+                    title = stringResource(R.string.command_max_executions),
+                    )
             }
         }
     }
@@ -710,14 +658,12 @@ private fun QuickExecuteDialog(
         onConfirm = { onExecute(command) },
         onDismiss = onDismiss
     ) {
-        OutlinedTextField(
+        CouiTextField(
             value = command,
             onValueChange = { command = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.command_label)) },
-            placeholder = { Text(stringResource(R.string.command_placeholder)) },
-            shape = AppShape.shapes.inputField,
-            singleLine = false,
+            title = stringResource(R.string.command_label),
+            placeholder = stringResource(R.string.command_placeholder),
             maxLines = 3,
             textStyle = LocalTextStyle.current.copy(
                 fontFamily = FontFamily.Monospace,
@@ -838,13 +784,13 @@ private fun ExecutionResultDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
                 ) {
                     if (state.isRunning) {
-                        TextButton(
+                        CouiButton(style = CouiButtonStyle.Transparent, 
                             onClick = { terminalViewModel.cancelExecution() }
                         ) {
                             Text(stringResource(R.string.cancel))
                         }
                     } else {
-                        TextButton(
+                        CouiButton(style = CouiButtonStyle.Transparent, 
                             onClick = onDismiss
                         ) {
                             Text(stringResource(R.string.close))

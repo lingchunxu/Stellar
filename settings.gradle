@@ -47,57 +47,29 @@ dependencyResolutionManagement {
             from(files('manager/manager.versions.toml'))
         }
 
-        demoLibs {
-            from(files('api/demo/demo.versions.toml'))
-        }
     }
 }
 
-if (System.getenv("JITPACK") != "true") {
-    include ':manager'
-    include ':server'
-}
-def root = "api"
-
-def propFile = file('local.properties')
-def props = new Properties()
-
-if (propFile.canRead()) {
-    props.load(new FileInputStream(propFile))
-
-    if (props != null) {
-        if (props["api.useLocal"].equals("true")) {
-            root = props["api.dir"]
-        }
-    }
-}
+include ':manager'
+include ':server'
+// API 源码已内联到本仓库 api/ 目录，不再作为独立子模块/SDK 发布
 include ':aidl'
-project(':aidl').projectDir = file("$root${File.separator}aidl")
+project(':aidl').projectDir = file('api/aidl')
 
 include ':shared'
-project(':shared').projectDir = file("$root${File.separator}shared")
+project(':shared').projectDir = file('api/shared')
 
 include ':api'
-project(':api').projectDir = file("$root${File.separator}api")
+project(':api').projectDir = file('api/api')
 
 include ':provider'
-project(':provider').projectDir = file("$root${File.separator}provider")
-
-// hidden-api-stub 只存在于部分 API 源码里，目录缺失时 Gradle 9 会直接报错
-def hiddenApiStubDir = file("$root${File.separator}hidden-api-stub")
-if (hiddenApiStubDir.isDirectory()) {
-    include ':hidden-api-stub'
-    project(':hidden-api-stub').projectDir = hiddenApiStubDir
-}
+project(':provider').projectDir = file('api/provider')
 
 include ':userservice'
-project(':userservice').projectDir = file("$root${File.separator}userservice")
+project(':userservice').projectDir = file('api/userservice')
 
 include ':shizuku-aidl'
 project(':shizuku-aidl').projectDir = file('shizuku/aidl')
 
 include ':shizuku-api'
 project(':shizuku-api').projectDir = file('shizuku/api')
-
-include ':demo'
-project(':demo').projectDir = file("$root${File.separator}demo")

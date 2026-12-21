@@ -6,36 +6,47 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import com.itos.coui.switch.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import roro.stellar.manager.ui.theme.AppShape
+import com.itos.coui.icon.Icon as CouiIcon
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.layout.Item
+import com.itos.coui.switch.Switch
+import com.itos.coui.text.CouiTextKind
+import com.itos.coui.text.Text as CouiText
 import roro.stellar.manager.ui.theme.AppSpacing
+
+/** COUI 列表卡片容器：统一圆角、底色与裁切，供设置页等分组使用。 */
+@Composable
+fun SettingsCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(CouiPageDefaults.shape)
+            .background(CouiPageDefaults.themeColors().card),
+        content = content
+    )
+}
 
 @Composable
 fun SettingsSwitchCard(
@@ -49,54 +60,39 @@ fun SettingsSwitchCard(
     iconColor: Color = MaterialTheme.colorScheme.primary,
     enabled: Boolean = true
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        ),
-        shape = AppShape.shapes.cardMedium
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(AppSpacing.cardPadding),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+    SettingsCard(modifier = modifier) {
+        Item(
+            modifier = Modifier.fillMaxWidth(),
+            icon = {
                 IconContainer(
                     icon = icon,
                     containerColor = iconContainerColor,
                     iconColor = iconColor
                 )
-
-                Spacer(modifier = Modifier.width(AppSpacing.iconTextSpacing))
-
-                Column {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(AppSpacing.titleSubtitleSpacing))
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            },
+            trailing = {
+                Switch(
+                    checked = checked,
+                    onCheckedChange = onCheckedChange,
+                    enabled = enabled
+                )
+            },
+            title = {
+                CouiText(
+                    text = title,
+                    kind = CouiTextKind.ItemTitle,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            summary = {
+                CouiText(
+                    text = subtitle,
+                    kind = CouiTextKind.ItemSummary,
+                    color = CouiPageDefaults.themeColors().summary,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-
-            Spacer(modifier = Modifier.width(AppSpacing.cardPadding))
-
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                enabled = enabled
-            )
-        }
+        )
     }
 }
 
@@ -110,42 +106,41 @@ fun SettingsClickableCard(
     iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
     iconColor: Color = MaterialTheme.colorScheme.primary
 ) {
-    Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        ),
-        shape = AppShape.shapes.cardMedium
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(AppSpacing.cardPadding),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconContainer(
-                icon = icon,
-                containerColor = iconContainerColor,
-                iconColor = iconColor
-            )
-
-            Spacer(modifier = Modifier.width(AppSpacing.iconTextSpacing))
-
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+    SettingsCard(modifier = modifier) {
+        Item(
+            modifier = Modifier.fillMaxWidth(),
+            icon = {
+                IconContainer(
+                    icon = icon,
+                    containerColor = iconContainerColor,
+                    iconColor = iconColor
                 )
-                Spacer(modifier = Modifier.height(AppSpacing.titleSubtitleSpacing))
-                Text(
+            },
+            trailing = {
+                CouiIcon(
+                    imageVector = Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    tint = CouiPageDefaults.themeColors().summary,
+                    modifier = Modifier.size(20.dp)
+                )
+            },
+            onClick = onClick,
+            title = {
+                CouiText(
+                    text = title,
+                    kind = CouiTextKind.ItemTitle,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            summary = {
+                CouiText(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    kind = CouiTextKind.ItemSummary,
+                    color = CouiPageDefaults.themeColors().summary,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
-        }
+        )
     }
 }
 
@@ -158,32 +153,35 @@ fun SettingsInnerSwitchRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge
+    Item(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            horizontal = 0.dp,
+            vertical = 6.dp
+        ),
+        trailing = {
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = enabled
             )
-            Text(
+        },
+        title = {
+            CouiText(
+                text = title,
+                kind = CouiTextKind.ItemTitle,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        summary = {
+            CouiText(
                 text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                kind = CouiTextKind.ItemSummary,
+                color = CouiPageDefaults.themeColors().summary,
+                modifier = Modifier.fillMaxWidth()
             )
         }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled
-        )
-    }
+    )
 }
 
 @Composable
@@ -203,72 +201,60 @@ fun SettingsExpandableCard(
         label = "expand_arrow"
     )
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        ),
-        shape = AppShape.shapes.cardMedium
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onExpandChange(!expanded) }
-                    .padding(AppSpacing.cardPadding),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+    SettingsCard(modifier = modifier) {
+        Item(
+            modifier = Modifier.fillMaxWidth(),
+            icon = {
                 IconContainer(
                     icon = icon,
                     containerColor = iconContainerColor,
                     iconColor = iconColor
                 )
-
-                Spacer(modifier = Modifier.width(AppSpacing.iconTextSpacing))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(AppSpacing.titleSubtitleSpacing))
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Icon(
+            },
+            trailing = {
+                CouiIcon(
                     imageVector = Icons.Default.ExpandMore,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = CouiPageDefaults.themeColors().summary,
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(20.dp)
                         .rotate(rotationAngle)
                 )
+            },
+            onClick = { onExpandChange(!expanded) },
+            title = {
+                CouiText(
+                    text = title,
+                    kind = CouiTextKind.ItemTitle,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            summary = {
+                CouiText(
+                    text = subtitle,
+                    kind = CouiTextKind.ItemSummary,
+                    color = CouiPageDefaults.themeColors().summary,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
+        )
 
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = CouiPageDefaults.rowPadding,
+                        end = CouiPageDefaults.rowPadding,
+                        bottom = CouiPageDefaults.rowPadding
+                    ),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.cardSpacing)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = AppSpacing.cardPadding,
-                            end = AppSpacing.cardPadding,
-                            bottom = AppSpacing.cardPadding
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(AppSpacing.cardSpacing)
-                ) {
-                    content()
-                }
+                content()
             }
         }
     }
