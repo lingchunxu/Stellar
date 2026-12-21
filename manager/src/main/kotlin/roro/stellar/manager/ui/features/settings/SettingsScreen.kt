@@ -780,11 +780,9 @@ fun SettingsScreen(
                     72 to stringResource(R.string.log_retention_3_days),
                     168 to stringResource(R.string.log_retention_7_days)
                 )
-                val levelOptions = listOf(2, 3, 4, 5, 6)
+                val levelOptions = listOf(2, 5, 6)
                 val levelLabels = mapOf(
                     2 to stringResource(R.string.log_level_all),
-                    3 to stringResource(R.string.log_level_debug),
-                    4 to stringResource(R.string.log_level_info),
                     5 to stringResource(R.string.log_level_warn),
                     6 to stringResource(R.string.log_level_error)
                 )
@@ -823,7 +821,7 @@ fun SettingsScreen(
                         )
                         StellarSegmentedSelector(
                             items = levelOptions,
-                            selectedItem = logReportLevel.coerceIn(2, 6),
+                            selectedItem = logReportLevel.takeIf { it in levelOptions } ?: StellarSettings.DEFAULT_LOG_REPORT_LEVEL,
                             onItemSelected = { updateLogConfig(logRetentionHours, it) },
                             itemLabel = { levelLabels[it] ?: "" }
                         )
