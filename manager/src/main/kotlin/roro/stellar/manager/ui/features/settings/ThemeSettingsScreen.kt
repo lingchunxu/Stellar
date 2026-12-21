@@ -57,10 +57,11 @@ import roro.stellar.manager.ui.theme.CouiColorStyle
 import roro.stellar.manager.ui.theme.PageTransitionStyle
 import roro.stellar.manager.ui.theme.ThemeAccentPresets
 import roro.stellar.manager.ui.theme.ThemeMode
+import roro.stellar.manager.ui.theme.BottomBarStyle
 import roro.stellar.manager.ui.theme.ThemePreferences
 import kotlin.math.roundToInt
 
-private enum class ThemeOptionDialog { COLOR_STYLE, COLOR_SPEC, PAGE_TRANSITION }
+private enum class ThemeOptionDialog { COLOR_STYLE, COLOR_SPEC, BOTTOM_BAR_STYLE, PAGE_TRANSITION }
 
 /**
  * 主题设置页：完全使用 COUI 17.0.1 组件（Scaffold / TopAppBar / Group / Item /
@@ -78,6 +79,7 @@ internal fun ThemeSettingsScreen(onBackClick: () -> Unit) {
     val colorStyle = ThemePreferences.colorStyle.value
     val colorSpec = ThemePreferences.colorSpec.value
     val pageTransition = ThemePreferences.pageTransition.value
+    val bottomBarStyle = ThemePreferences.bottomBarStyle.value
 
     Scaffold(
         windowInsets = WindowInsets(0),
@@ -224,6 +226,13 @@ internal fun ThemeSettingsScreen(onBackClick: () -> Unit) {
                 )
                 Divider()
                 ThemeOptionItem(
+                    title = stringResource(R.string.bottom_bar_style),
+                    value = bottomBarStyleLabel(bottomBarStyle),
+                    colors = colors,
+                    onClick = { dialog = ThemeOptionDialog.BOTTOM_BAR_STYLE }
+                )
+                Divider()
+                ThemeOptionItem(
                     title = stringResource(R.string.page_transition),
                     value = pageTransitionLabel(pageTransition),
                     colors = colors,
@@ -255,6 +264,15 @@ internal fun ThemeSettingsScreen(onBackClick: () -> Unit) {
                 selectedIndex = colorSpec.ordinal
                 onSelected = {
                     ThemePreferences.setColorSpec(CouiColorSpec.entries[it])
+                    dialog = null
+                }
+            }
+            ThemeOptionDialog.BOTTOM_BAR_STYLE -> {
+                title = stringResource(R.string.bottom_bar_style)
+                optionLabels = BottomBarStyle.entries.map { bottomBarStyleLabel(it) }
+                selectedIndex = bottomBarStyle.ordinal
+                onSelected = {
+                    ThemePreferences.setBottomBarStyle(BottomBarStyle.entries[it])
                     dialog = null
                 }
             }
@@ -305,6 +323,12 @@ private fun cornerRadiusLabel(radiusDp: Int): String = when {
     radiusDp < 12 -> stringResource(R.string.corner_small)
     radiusDp < 20 -> stringResource(R.string.corner_medium)
     else -> stringResource(R.string.corner_large)
+}
+
+private fun bottomBarStyleLabel(style: BottomBarStyle): String = when (style) {
+    BottomBarStyle.MATERIAL -> "Material"
+    BottomBarStyle.LIQUID_GLASS -> "LiquidGlass"
+    BottomBarStyle.COUI -> "COUI"
 }
 
 @Composable

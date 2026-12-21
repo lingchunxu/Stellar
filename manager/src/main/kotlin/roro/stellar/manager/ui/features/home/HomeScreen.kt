@@ -1,4 +1,5 @@
 package roro.stellar.manager.ui.features.home
+import roro.stellar.manager.ui.theme.LocalBottomBarInset
 import androidx.compose.foundation.background
 
 import android.annotation.SuppressLint
@@ -83,7 +84,7 @@ fun HomeScreen(
                 .background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(
                 top = paddingValues.calculateTopPadding(),
-                bottom = AppSpacing.screenBottomPadding + roro.stellar.manager.ui.theme.ThemePreferences.floatingBottomBarInset,
+                bottom = AppSpacing.screenBottomPadding + LocalBottomBarInset.current,
                 start = 0.dp,
                 end = 0.dp
             ),

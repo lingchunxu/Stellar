@@ -2,13 +2,23 @@ package roro.stellar.manager.ui.navigation.components
 
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -19,11 +29,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.itos.coui.effect.CouiFloatingRenderer
 import com.itos.coui.icons.CouiIcons
@@ -31,21 +45,19 @@ import com.itos.coui.navigation.CouiNavigationBarAction
 import com.itos.coui.navigation.CouiNavigationBarDefaults
 import com.itos.coui.navigation.CouiNavigationItem
 import com.itos.coui.navigation.NavigationBar as CouiNavigationBar
+import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.theme.LocalCouiDarkTheme
 import roro.stellar.manager.R
 import roro.stellar.manager.compat.BuildUtils
 import roro.stellar.manager.ui.features.manager.ManagerActivity
 import roro.stellar.manager.ui.navigation.routes.MainScreen
+import roro.stellar.manager.ui.theme.BottomBarStyle
 import roro.stellar.manager.ui.theme.ThemeMode
 import roro.stellar.manager.ui.theme.ThemePreferences
 
 @Composable
-private fun mainScreenIcon(screen: MainScreen, filled: Boolean): ImageVector = when (screen) {
-    MainScreen.Home -> CouiIcons.Filled.ShieldCheck
-    MainScreen.Apps -> CouiIcons.Filled.Grid
-    MainScreen.Terminal -> if (filled) screen.iconFilled else screen.icon
-    MainScreen.Settings -> if (filled) CouiIcons.Filled.Setting else CouiIcons.Outlined.Setting
-}
+private fun mainScreenIcon(screen: MainScreen, selected: Boolean): ImageVector =
+    if (selected) screen.iconFilled else screen.icon
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 @Composable
@@ -99,6 +111,9 @@ private fun CouiBottomNavigation(
             leftAction = themeToggleAction,
             rightAction = themeSettingsAction,
             dark = dark,
+            // 选中项实心纯色，未选中项发白/变淡，切换页面时对比更明显。
+            selectedColor = if (dark) Color.White else Color.Black,
+            unselectedColor = if (dark) Color.White.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.4f),
             onSelection = { onItemClick(it) }
         )
     }
@@ -131,15 +146,100 @@ private fun MaterialBottomNavigation(
     }
 }
 
+/**
+ * LiquidGlass 底栏：胶囊形玻璃面板（半透明渐变 + 高光描边 + 选中高亮）。
+ */
+@Composable
+private fun LiquidGlassBottomNavigation(
+    selectedIndex: Int,
+    onItemClick: (Int) -> Unit
+) {
+    val dark = LocalCouiDarkTheme.current ?: isSystemInDarkTheme()
+    val topColor = if (dark) Color(0x40FFFFFF) else Color(0xF2FFFFFF)
+    val midColor = if (dark) Color(0x1FFFFFFF) else Color(0xCCFFFFFF)
+    val bottomColor = if (dark) Color(0x33FFFFFF) else Color(0xD9FFFFFF)
+    val borderBrush = Brush.verticalGradient(
+        if (dark) listOf(Color(0x80FFFFFF), Color(0x1AFFFFFF))
+        else listOf(Color(0xFFFFFFFF), Color(0x40FFFFFF))
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(66.dp)
+                .clip(CouiCapsuleShape)
+                .background(Brush.verticalGradient(listOf(topColor, midColor, bottomColor)))
+                .border(1.dp, borderBrush, CouiCapsuleShape)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MainScreen.entries.forEachIndexed { index, screen ->
+                val selected = index == selectedIndex
+                val contentColor = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val itemBrush = if (selected) {
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(vertical = 5.dp)
+                        .clip(CouiCapsuleShape)
+                        .background(itemBrush)
+                        .clickable { onItemClick(index) }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = mainScreenIcon(screen, selected),
+                        contentDescription = stringResource(screen.labelRes),
+                        tint = contentColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(screen.labelRes),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = contentColor
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun StandardBottomNavigation(
     selectedIndex: Int,
     onItemClick: (Int) -> Unit
 ) {
-    if (BuildUtils.atLeast34) {
-        CouiBottomNavigation(selectedIndex, onItemClick)
-    } else {
-        MaterialBottomNavigation(selectedIndex, onItemClick)
+    val style = ThemePreferences.bottomBarStyle.value
+    when {
+        style == BottomBarStyle.LIQUID_GLASS ->
+            LiquidGlassBottomNavigation(selectedIndex, onItemClick)
+        style == BottomBarStyle.COUI && BuildUtils.atLeast34 ->
+            CouiBottomNavigation(selectedIndex, onItemClick)
+        else ->
+            MaterialBottomNavigation(selectedIndex, onItemClick)
     }
 }
 

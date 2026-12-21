@@ -40,6 +40,8 @@ import roro.stellar.manager.db.AppDatabase
 import roro.stellar.manager.db.CommandEntity
 import roro.stellar.manager.ui.components.LocalScreenConfig
 import roro.stellar.manager.ui.components.SettingsCard
+import com.itos.coui.layout.Scaffold
+import roro.stellar.manager.ui.theme.LocalBottomBarInset
 import roro.stellar.manager.ui.components.StellarDialog
 import com.itos.coui.button.Button as CouiButton
 import com.itos.coui.button.CouiButtonStyle
@@ -132,7 +134,7 @@ fun TerminalScreen(
                 .background(MaterialTheme.colorScheme.background),
             contentPadding = PaddingValues(
                 top = paddingValues.calculateTopPadding() + AppSpacing.topBarContentSpacing,
-                bottom = 96.dp,
+                bottom = AppSpacing.screenBottomPadding + LocalBottomBarInset.current,
                 start = AppSpacing.screenHorizontalPadding,
                 end = AppSpacing.screenHorizontalPadding
             ),

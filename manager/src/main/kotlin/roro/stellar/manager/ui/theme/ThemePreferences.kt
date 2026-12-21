@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import roro.stellar.manager.R
 import roro.stellar.manager.StellarSettings
+import roro.stellar.manager.StellarSettings.BOTTOM_BAR_STYLE
 import roro.stellar.manager.StellarSettings.COLOR_SPEC
 import roro.stellar.manager.StellarSettings.COLOR_STYLE
 import roro.stellar.manager.StellarSettings.PAGE_TRANSITION
@@ -43,6 +44,7 @@ object ThemePreferences {
     private var _pageTransition: MutableState<PageTransitionStyle>? = null
     private var _colorStyle: MutableState<CouiColorStyle>? = null
     private var _colorSpec: MutableState<CouiColorSpec>? = null
+    private var _bottomBarStyle: MutableState<BottomBarStyle>? = null
 
     val themeMode: MutableState<ThemeMode>
         get() {
@@ -85,6 +87,18 @@ object ThemePreferences {
                 )
             }
             return _cornerRadius!!
+        }
+
+    val bottomBarStyle: MutableState<BottomBarStyle>
+        get() {
+            if (_bottomBarStyle == null) {
+                _bottomBarStyle = mutableStateOf(
+                    BottomBarStyle.fromValue(
+                        StellarSettings.getPreferences().getString(BOTTOM_BAR_STYLE, null)
+                    )
+                )
+            }
+            return _bottomBarStyle!!
         }
 
     val pageTransition: MutableState<PageTransitionStyle>
@@ -142,6 +156,11 @@ object ThemePreferences {
         val value = dp.coerceIn(0, 32)
         cornerRadius.value = value
         StellarSettings.getPreferences().edit { putInt(THEME_CORNER_RADIUS, value) }
+    }
+
+    fun setBottomBarStyle(style: BottomBarStyle) {
+        bottomBarStyle.value = style
+        StellarSettings.getPreferences().edit { putString(BOTTOM_BAR_STYLE, style.value) }
     }
 
     fun setPageTransition(style: PageTransitionStyle) {

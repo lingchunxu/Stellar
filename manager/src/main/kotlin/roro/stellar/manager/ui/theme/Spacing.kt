@@ -1,6 +1,11 @@
 package roro.stellar.manager.ui.theme
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/** 浮动底栏占用的高度；由 MainActivity 按实际底栏高度提供，页面底部据此留白。 */
+val LocalBottomBarInset = compositionLocalOf<Dp> { 0.dp }
 
 object AppSpacing {
     val topBarContentSpacing = 16.dp

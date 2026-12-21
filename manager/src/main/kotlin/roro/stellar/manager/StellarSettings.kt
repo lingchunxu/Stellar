@@ -17,6 +17,7 @@ object StellarSettings {
     const val THEME_ACCENT = "theme_accent"
     const val THEME_CORNER_RADIUS = "theme_corner_radius"
     const val PAGE_TRANSITION = "page_transition"
+    const val BOTTOM_BAR_STYLE = "bottom_bar_style"
     const val COLOR_STYLE = "color_style"
     const val COLOR_SPEC = "color_spec"
     const val DEFAULT_CORNER_RADIUS = 16

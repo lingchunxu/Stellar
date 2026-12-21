@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import roro.stellar.manager.ui.theme.LocalBottomBarInset
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
@@ -404,7 +405,11 @@ private fun MainScreenContent(
                         }
                     ) { padding ->
                         if (floatingBottomBar) {
-                            navHostContent(Modifier.fillMaxSize())
+                            CompositionLocalProvider(
+                                LocalBottomBarInset provides padding.calculateBottomPadding()
+                            ) {
+                                navHostContent(Modifier.fillMaxSize())
+                            }
                         } else {
                             navHostContent(Modifier.fillMaxSize().padding(padding))
                         }

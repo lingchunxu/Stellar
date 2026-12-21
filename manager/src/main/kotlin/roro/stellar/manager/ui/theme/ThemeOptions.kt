@@ -9,6 +9,17 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 
+/** 底栏样式。 */
+enum class BottomBarStyle(val value: String) {
+    MATERIAL("material"),
+    LIQUID_GLASS("liquid_glass"),
+    COUI("coui");
+
+    companion object {
+        fun fromValue(value: String?): BottomBarStyle = entries.find { it.value == value } ?: COUI
+    }
+}
+
 /** 页面切换动画。 */
 enum class PageTransitionStyle(val value: String) {
     DEFAULT("default"),

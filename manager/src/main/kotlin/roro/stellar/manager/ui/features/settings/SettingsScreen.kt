@@ -1,5 +1,6 @@
 package roro.stellar.manager.ui.features.settings
 
+import roro.stellar.manager.ui.theme.LocalBottomBarInset
 import com.itos.coui.icons.CouiIcons
 import android.annotation.SuppressLint
 import android.content.ComponentName
@@ -355,7 +356,7 @@ fun SettingsScreen(
                 top = paddingValues.calculateTopPadding() + AppSpacing.topBarContentSpacing,
                 start = AppSpacing.screenHorizontalPadding,
                 end = AppSpacing.screenHorizontalPadding,
-                bottom = AppSpacing.screenBottomPadding + roro.stellar.manager.ui.theme.ThemePreferences.floatingBottomBarInset
+                bottom = AppSpacing.screenBottomPadding + LocalBottomBarInset.current
             ),
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.cardSpacing),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.cardSpacing)
