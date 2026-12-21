@@ -15,9 +15,9 @@ class StellarConfig {
     @SerializedName("daemonEnabled")
     var daemonEnabled: Boolean = false
     @SerializedName("logRetentionHours")
-    var logRetentionHours: Int = 168
+    var logRetentionHours: Int = 24
     @SerializedName("logReportLevel")
-    var logReportLevel: Int = 6
+    var logReportLevel: Int = 2
     @SerializedName("adbTcpPort")
     var adbTcpPort: Int = 0
 

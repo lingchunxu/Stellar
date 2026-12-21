@@ -409,4 +409,9 @@
     <string name="transition_slide">Slide</string>
     <string name="transition_none">None</string>
     <string name="toggle_theme_mode">Toggle light/dark theme</string>
+    <string name="log_level_all">All</string>
+    <string name="log_level_debug">Debug</string>
+    <string name="log_level_info">Info</string>
+    <string name="log_level_warn">Warn</string>
+    <string name="log_level_error">Error</string>
 </resources>

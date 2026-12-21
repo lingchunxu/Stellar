@@ -369,4 +369,9 @@
     <string name="install">安裝</string>
     <string name="downloading">下載中</string>
     <string name="download_failed">下載失敗: %s</string>
+    <string name="log_level_all">全部</string>
+    <string name="log_level_debug">偵錯</string>
+    <string name="log_level_info">資訊</string>
+    <string name="log_level_warn">警告</string>
+    <string name="log_level_error">錯誤</string>
 </resources>

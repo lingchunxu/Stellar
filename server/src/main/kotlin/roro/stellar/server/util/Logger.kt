@@ -38,8 +38,8 @@ class Logger(private val tag: String?) {
 
     companion object {
         private const val MAX_LOG_ENTRIES = 500
-        private const val DEFAULT_RETENTION_HOURS = 168
-        private const val DEFAULT_REPORT_LEVEL = Log.ERROR
+        private const val DEFAULT_RETENTION_HOURS = 24
+        private const val DEFAULT_REPORT_LEVEL = Log.VERBOSE
         private const val MAX_PENDING_PERSIST = 5000
         private const val PROVIDER = "roro.stellar.manager.stellar"
 

@@ -774,21 +774,19 @@ fun SettingsScreen(
             }
 
             item(span = { GridItemSpan(gridColumns) }) {
-                val retentionOptions = listOf(24, 72, 168, 720, 0)
+                val retentionOptions = listOf(24, 72, 168)
                 val retentionLabels = mapOf(
                     24 to stringResource(R.string.log_retention_1_day),
                     72 to stringResource(R.string.log_retention_3_days),
-                    168 to stringResource(R.string.log_retention_7_days),
-                    720 to stringResource(R.string.log_retention_30_days),
-                    0 to stringResource(R.string.log_retention_forever)
+                    168 to stringResource(R.string.log_retention_7_days)
                 )
                 val levelOptions = listOf(2, 3, 4, 5, 6)
                 val levelLabels = mapOf(
-                    2 to "Verbose",
-                    3 to "Debug",
-                    4 to "Info",
-                    5 to "Warn",
-                    6 to "Error"
+                    2 to stringResource(R.string.log_level_all),
+                    3 to stringResource(R.string.log_level_debug),
+                    4 to stringResource(R.string.log_level_info),
+                    5 to stringResource(R.string.log_level_warn),
+                    6 to stringResource(R.string.log_level_error)
                 )
                 SettingsExpandableCard(
                     icon = CouiIcons.Filled.Info,

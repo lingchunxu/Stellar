@@ -35,8 +35,8 @@ object StellarSettings {
     const val LOCAL_NETWORK_PERMISSION_REQUESTED = "local_network_permission_requested"
     const val LOG_RETENTION_HOURS = "log_retention_hours"
     const val LOG_REPORT_LEVEL = "log_report_level"
-    const val DEFAULT_LOG_RETENTION_HOURS = 168
-    const val DEFAULT_LOG_REPORT_LEVEL = 6
+    const val DEFAULT_LOG_RETENTION_HOURS = 24
+    const val DEFAULT_LOG_REPORT_LEVEL = 2
 
     enum class BootMode { NONE, BROADCAST, TCPIP_PREWARM, SCRIPT }
 
@@ -112,7 +112,9 @@ object StellarSettings {
     }
 
     fun getLogRetentionHours(): Int =
-        getPreferences().getInt(LOG_RETENTION_HOURS, DEFAULT_LOG_RETENTION_HOURS).coerceAtLeast(0)
+        getPreferences().getInt(LOG_RETENTION_HOURS, DEFAULT_LOG_RETENTION_HOURS).let {
+            if (it == 24 || it == 72 || it == 168) it else DEFAULT_LOG_RETENTION_HOURS
+        }
 
     fun getLogReportLevel(): Int =
         getPreferences().getInt(LOG_REPORT_LEVEL, DEFAULT_LOG_REPORT_LEVEL).coerceIn(2, 7)
