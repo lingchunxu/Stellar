@@ -70,7 +70,8 @@ Stellar 对用户界面进行了全面重构，带来更现代、更直观的使
 - **降权激活** - Root 启动后可降权到 Shell 用户运行，提高安全性
 - **联发科支持**：修复了原版 v13.6.0 中一个导致 Shizuku 无法在联发科设备上运行的关键漏洞
 - **应用内更新**：可从 Github 获取更新详情并在应用内更新 Stellar
-- **TCP功能**：在连接 WiFi 时启动或预热 Stellar，下次无 WiFi 重启前可免 WiFi 启动
+- **TCP功能**：在连接 WiFi 时启动或预热 Stellar，可在本次开机内免 WiFi 启动。
+  - **注意**：冷重启后仍要无 WiFi 使用原端口，依赖系统属性 `persist.adb.tcp.port`；该属性只有 root（临时 root 即可）或 userdebug/eng 构建的 `adb root` 能写入，普通 ADB 权限（`adb shell`，uid 2000）会被 SELinux 拒绝（`default_prop`）。`adb tcpip <端口>` 只写 `service.adb.tcp.port`，仅本次开机有效。写入过一次后，之后冷重启即使没有 root 也会保留；完全没有 root 的设备每次开机需要先连接 WiFi 启用无线调试（或通过 USB 执行 `adb tcpip`）。
 
 ### 重新启用的功能
 

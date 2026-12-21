@@ -69,7 +69,8 @@ Stellar's interface has been completely overhauled for a more modern, intuitive 
 - **Privilege downgrade** — after starting via Root, Stellar can drop to the Shell user for improved security
 - **MediaTek support** — fixes a critical bug in upstream v13.6.0 that prevented Shizuku from running on MediaTek devices
 - **In-app updates** — fetch update details from GitHub and update Stellar without leaving the app
-- **TCP capability** — start or pre-warm Stellar while connected to Wi-Fi, enabling Wi-Fi-free startup on the next boot before Wi-Fi connects
+- **TCP capability** — start or pre-warm Stellar while connected to Wi-Fi, enabling Wi-Fi-free startup within the same boot.
+  - **Note**: Reusing the previous port after a cold reboot without Wi-Fi depends on the `persist.adb.tcp.port` system property. Only root (temporary root is enough) or `adb root` on a userdebug/eng build can write it; plain ADB (`adb shell`, uid 2000) is denied by SELinux (`default_prop`). `adb tcpip <port>` only sets `service.adb.tcp.port`, which lasts until the next reboot. Once written, the property survives cold reboots even without root; devices without root must connect to Wi-Fi (or run `adb tcpip` over USB) on every boot.
 
 ### Re-enabled Features
 
