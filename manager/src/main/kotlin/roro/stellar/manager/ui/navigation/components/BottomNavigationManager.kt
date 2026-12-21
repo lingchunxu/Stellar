@@ -8,7 +8,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,12 +20,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
@@ -36,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -45,6 +50,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.itos.coui.effect.CouiFloatingRenderer
 import com.itos.coui.icons.CouiIcons
@@ -61,6 +68,8 @@ import roro.stellar.manager.ui.navigation.routes.MainScreen
 import roro.stellar.manager.ui.theme.BottomBarStyle
 import roro.stellar.manager.ui.theme.ThemeMode
 import roro.stellar.manager.ui.theme.ThemePreferences
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 private fun mainScreenIcon(screen: MainScreen, selected: Boolean): ImageVector =
@@ -132,35 +141,41 @@ private fun SwipeableNavBar(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     edgePaddingPx: Float = 0f,
-    content: @Composable (activeIndex: Int, dragModifier: Modifier) -> Unit
+    content: @Composable (dragFraction: Float?, dragModifier: Modifier) -> Unit
 ) {
-    var dragIndex by remember { mutableStateOf<Int?>(null) }
+    var dragPosition by remember { mutableStateOf<Float?>(null) }
     val haptics = LocalHapticFeedback.current
     val dragModifier = Modifier.pointerInput(itemCount, edgePaddingPx) {
-        fun indexAt(x: Float): Int {
+        fun positionAt(x: Float): Float {
             val usable = (size.width - edgePaddingPx * 2f).coerceAtLeast(1f)
-            return (((x - edgePaddingPx) / usable) * itemCount).toInt().coerceIn(0, itemCount - 1)
+            return (((x - edgePaddingPx) / usable) * itemCount - 0.5f)
+                .coerceIn(0f, (itemCount - 1).toFloat())
         }
+        fun indexAt(position: Float): Int =
+            (position + 0.5f).toInt().coerceIn(0, itemCount - 1)
+
         detectHorizontalDragGestures(
             onDragStart = { offset ->
-                dragIndex = indexAt(offset.x)
+                dragPosition = positionAt(offset.x)
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             },
             onHorizontalDrag = { change, _ ->
-                val index = indexAt(change.position.x)
-                if (dragIndex != index) {
-                    dragIndex = index
+                val oldIndex = dragPosition?.let(::indexAt)
+                val position = positionAt(change.position.x)
+                if (oldIndex != indexAt(position)) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
+                dragPosition = position
             },
             onDragEnd = {
-                dragIndex?.let(onSelect)
-                dragIndex = null
+                val target = dragPosition?.let(::indexAt)
+                dragPosition = null
+                target?.let(onSelect)
             },
-            onDragCancel = { dragIndex = null }
+            onDragCancel = { dragPosition = null }
         )
     }
-    content(dragIndex ?: selectedIndex, dragModifier)
+    content(dragPosition, dragModifier)
 }
 
 @Composable
@@ -168,25 +183,82 @@ private fun MaterialBottomNavigation(
     selectedIndex: Int,
     onItemClick: (Int) -> Unit
 ) {
-    SwipeableNavBar(MainScreen.entries.size, selectedIndex, onItemClick) { activeIndex, dragModifier ->
-        NavigationBar(modifier = dragModifier) {
-            MainScreen.entries.forEachIndexed { index, screen ->
-                val isSelected = activeIndex == index
+    val count = MainScreen.entries.size
+    SwipeableNavBar(count, selectedIndex, onItemClick) { dragFraction, dragModifier ->
+        val animatedPosition by animateFloatAsState(
+            targetValue = selectedIndex.toFloat(),
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+            label = "materialBarPosition"
+        )
+        val position = dragFraction ?: animatedPosition
+        val activeIndex = (position + 0.5f).toInt().coerceIn(0, count - 1)
+        val density = LocalDensity.current
 
-                NavigationBarItem(
-                    icon = {
-                        Icon(
-                            imageVector = mainScreenIcon(screen, isSelected),
-                            contentDescription = stringResource(screen.labelRes),
-                            modifier = Modifier.size(24.dp)
-                        )
-                    },
-                    label = {
-                        Text(text = stringResource(screen.labelRes))
-                    },
-                    selected = isSelected,
-                    onClick = { onItemClick(index) }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .navigationBarsPadding()
+                .then(dragModifier)
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(80.dp)
+            ) {
+                val itemWidthPx = with(density) { (maxWidth / count).toPx() }
+                val indicatorWidthPx = with(density) { 64.dp.toPx() }
+                val indicatorHeightPx = with(density) { 32.dp.toPx() }
+                val indicatorTopPx = with(density) { 12.dp.toPx() }
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = ((position + 0.5f) * itemWidthPx - indicatorWidthPx / 2f).roundToInt(),
+                                y = indicatorTopPx.roundToInt()
+                            )
+                        }
+                        .size(64.dp, 32.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(80.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    MainScreen.entries.forEachIndexed { index, screen ->
+                        val isSelected = index == activeIndex
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable { onItemClick(index) }
+                                .padding(top = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier.size(64.dp, 32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = mainScreenIcon(screen, isSelected),
+                                    contentDescription = stringResource(screen.labelRes),
+                                    tint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(screen.labelRes),
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -208,71 +280,75 @@ private fun LiquidGlassBottomNavigation(
         if (dark) listOf(Color(0x80FFFFFF), Color(0x1AFFFFFF))
         else listOf(Color(0xFFFFFFFF), Color(0x40FFFFFF))
     )
+    val count = MainScreen.entries.size
     val edgePaddingPx = with(LocalDensity.current) { 20.dp.toPx() }
-    SwipeableNavBar(MainScreen.entries.size, selectedIndex, onItemClick, edgePaddingPx) { activeIndex, dragModifier ->
-    Box(
-        modifier = dragModifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            modifier = Modifier
+    SwipeableNavBar(count, selectedIndex, onItemClick, edgePaddingPx) { dragFraction, dragModifier ->
+        val animatedPosition by animateFloatAsState(
+            targetValue = selectedIndex.toFloat(),
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+            label = "liquidGlassBarPosition"
+        )
+        val position = dragFraction ?: animatedPosition
+        Box(
+            modifier = dragModifier
                 .fillMaxWidth()
-                .height(66.dp)
-                .clip(CouiCapsuleShape)
-                .background(Brush.verticalGradient(listOf(topColor, midColor, bottomColor)))
-                .border(1.dp, borderBrush, CouiCapsuleShape)
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
         ) {
-            MainScreen.entries.forEachIndexed { index, screen ->
-                val selected = index == activeIndex
-                val contentColor = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                val itemBrush = if (selected) {
-                    Brush.verticalGradient(
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(66.dp)
+                    .clip(CouiCapsuleShape)
+                    .background(Brush.verticalGradient(listOf(topColor, midColor, bottomColor)))
+                    .border(1.dp, borderBrush, CouiCapsuleShape)
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MainScreen.entries.forEachIndexed { index, screen ->
+                    val weight = (1f - abs(index - position)).coerceIn(0f, 1f)
+                    val selected = weight > 0.5f
+                    val contentColor = lerp(
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                        MaterialTheme.colorScheme.primary,
+                        weight
+                    )
+                    val itemBrush = Brush.verticalGradient(
                         listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.20f * weight),
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.06f * weight)
                         )
                     )
-                } else {
-                    Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .padding(vertical = 5.dp)
-                        .clip(CouiCapsuleShape)
-                        .background(itemBrush)
-                        .clickable { onItemClick(index) }
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = mainScreenIcon(screen, selected),
-                        contentDescription = stringResource(screen.labelRes),
-                        tint = contentColor,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = stringResource(screen.labelRes),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = contentColor
-                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(vertical = 5.dp)
+                            .clip(CouiCapsuleShape)
+                            .background(itemBrush)
+                            .clickable { onItemClick(index) }
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = mainScreenIcon(screen, selected),
+                            contentDescription = stringResource(screen.labelRes),
+                            tint = contentColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(screen.labelRes),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = contentColor
+                        )
+                    }
                 }
             }
         }
-    }
     }
 }
 
