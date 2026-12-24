@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 use stellar_starter::{
     abi_dir_name, apk_from_native_lib_path, build_app_process_args, is_pid_dir, is_server_cmdline,
     parse_apk_arg, parse_pm_path_output, APP_PROCESS, EXIT_FATAL_APP_PROCESS,
-    EXIT_FATAL_BINDER_BLOCKED_BY_SELINUX, EXIT_FATAL_FORK, EXIT_FATAL_KILL, EXIT_FATAL_PM_PATH,
+    EXIT_FATAL_BINDER_BLOCKED_BY_SELINUX, EXIT_FATAL_FORK, EXIT_FATAL_PM_PATH,
     EXIT_FATAL_SET_CLASSPATH, EXIT_FATAL_UID, PACKAGE_NAME, SERVER_CLASS_PATH, SERVER_NAME,
 };
 
@@ -355,9 +355,10 @@ fn find_and_kill_existing_servers() -> bool {
         } else {
             let err = std::io::Error::last_os_error();
             if err.raw_os_error() == Some(libc::EPERM) {
-                eprintln!("错误：无法终止进程 {pid}，请先从应用中停止现有服务");
-                exit(EXIT_FATAL_KILL);
-            } else {
+                // 现有服务可能由 Root / 其他 SELinux 域启动，当前 ADB 身份无法终止。
+                // 跳过它继续启动新服务，避免整个无线调试启动流程直接失败。
+                println!("警告：无法终止进程 {pid}（权限不足），跳过");
+            } else if err.raw_os_error() != Some(libc::ESRCH) {
                 println!("警告：终止进程 {pid} 失败");
             }
         }

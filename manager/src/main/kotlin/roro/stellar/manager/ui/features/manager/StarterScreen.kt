@@ -64,6 +64,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import roro.stellar.Stellar
 import roro.stellar.manager.R
 import roro.stellar.manager.adb.AdbAuthRequiredException
@@ -1532,7 +1533,29 @@ internal class StarterViewModel(
         pendingPortSwitch = if (!isRoot && shouldChange && newPort > 0 &&
             StellarSettings.isWirelessTrusted()
         ) newPort else -1
-        startAdbConnection(targetHost, detectedPort, attemptToken)
+
+        viewModelScope.launch(Dispatchers.IO) {
+            // 现有服务可能由 Root 或降权方式启动（SELinux 域不同），
+            // ADB shell 无法直接 kill 它；先通过 Binder 让旧服务自行退出。
+            if (!isRoot && Stellar.pingBinder()) {
+                Log.i(AppConstants.TAG, "检测到现有 Stellar 服务，先通过 Binder 停止")
+                addOutputLine("检测到现有 Stellar 服务，正在停止...")
+                try {
+                    Stellar.exit()
+                } catch (e: Throwable) {
+                    Log.w(AppConstants.TAG, "通过 Binder 停止现有服务失败", e)
+                }
+                var waited = 0L
+                while (waited < 3000L && Stellar.pingBinder()) {
+                    delay(100.milliseconds)
+                    waited += 100L
+                }
+            }
+            withContext(Dispatchers.Main) {
+                if (attemptToken != adbAttemptToken) return@withContext
+                startAdbConnection(targetHost, detectedPort, attemptToken)
+            }
+        }
     }
 
     private fun switchPortInBackground() {
