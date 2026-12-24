@@ -105,7 +105,7 @@ internal fun ThemeSettingsScreen(onBackClick: () -> Unit) {
                 .padding(bottom = 16.dp)
         ) {
             // 强调色
-            Group(title = stringResource(R.string.accent_color), colors = colors) {
+            Group(colors = colors) {
                 Item(
                     title = { CouiText(text = stringResource(R.string.accent_color), kind = CouiTextKind.ItemTitle) },
                     summary = {
@@ -162,7 +162,7 @@ internal fun ThemeSettingsScreen(onBackClick: () -> Unit) {
             }
 
             // 深浅模式
-            Group(title = stringResource(R.string.app_theme), colors = colors) {
+            Group(colors = colors) {
                 Item(
                     title = { CouiText(text = stringResource(R.string.app_theme), kind = CouiTextKind.ItemTitle) },
                     summary = {

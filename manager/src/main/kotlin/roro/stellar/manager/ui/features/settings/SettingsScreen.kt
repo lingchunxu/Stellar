@@ -794,10 +794,7 @@ fun SettingsScreen(
                     onExpandChange = { logOptionsExpanded = it }
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = AppSpacing.cardPadding)
-                            .padding(bottom = AppSpacing.cardPadding),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(

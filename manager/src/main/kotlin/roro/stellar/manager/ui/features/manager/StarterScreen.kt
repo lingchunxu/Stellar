@@ -58,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -622,6 +623,7 @@ private fun TimelineStep(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
                         color = when {
                             isPending -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                             isError -> MaterialTheme.colorScheme.onErrorContainer
@@ -885,6 +887,7 @@ private fun TimelineActionStep(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -990,6 +993,16 @@ internal class StarterViewModel(
     private var detectedPort: Int = 0
     /** 服务启动成功后在后台切换到的固定端口，-1 表示不切换。 */
     private var pendingPortSwitch: Int = -1
+    /** 当前无线调试启动流程的标识，用于丢弃旧流程迟到的回调。 */
+    private var adbAttemptToken: Int = 0
+    private var binderWaitJob: Job? = null
+    private var binderWaitToken: Int = 0
+    private var binderAutoRetryCount: Int = 0
+
+    private companion object {
+        const val BINDER_WAIT_TIMEOUT_MS = 6_000L
+        const val MAX_BINDER_AUTO_RETRIES = 1
+    }
 
     private enum class PairingPhase { NONE, ENABLE_WIRELESS, PAIRING }
     private var pairingPhase = PairingPhase.NONE
@@ -1036,6 +1049,7 @@ internal class StarterViewModel(
     }
 
     private fun initializeSteps() {
+        _currentStepIndex.value = 0
         _steps.value = if (isRoot) {
             listOf(
                 StepData(context.getString(R.string.check_root_permission), Icons.Filled.Security, StepStatus.PENDING, context.getString(R.string.waiting_check)),
@@ -1216,6 +1230,11 @@ internal class StarterViewModel(
 
     fun retry() {
         viewModelScope.launch {
+            adbAttemptToken++
+            binderWaitToken++
+            binderWaitJob?.cancel()
+            binderWaitJob = null
+            binderAutoRetryCount = 0
             _outputLines.value = emptyList()
             _errorMessage.value = null
             _isCompleted.value = false
@@ -1236,6 +1255,7 @@ internal class StarterViewModel(
     @SuppressLint("StringFormatInvalid")
     private fun setSuccess() {
         viewModelScope.launch {
+            binderAutoRetryCount = 0
             switchPortInBackground()
             StellarSettings.setLastLaunchMethod(
                 if (isRoot) StellarSettings.LaunchMethod.ROOT
@@ -1498,6 +1518,8 @@ internal class StarterViewModel(
     }
 
     private fun startAdbSteps() {
+        adbAttemptToken++
+        val attemptToken = adbAttemptToken
         val connectIndex = _steps.value.indexOfFirst { it.title == context.getString(R.string.connect_adb_service) }
         if (connectIndex >= 0) {
             updateStep(connectIndex, StepStatus.RUNNING, context.getString(R.string.connecting_ellipsis))
@@ -1510,7 +1532,7 @@ internal class StarterViewModel(
         pendingPortSwitch = if (!isRoot && shouldChange && newPort > 0 &&
             StellarSettings.isWirelessTrusted()
         ) newPort else -1
-        startAdbConnection(targetHost, detectedPort)
+        startAdbConnection(targetHost, detectedPort, attemptToken)
     }
 
     private fun switchPortInBackground() {
@@ -1539,13 +1561,15 @@ internal class StarterViewModel(
         )
     }
 
-    private fun startAdbConnection(host: String, port: Int) {
+    private fun startAdbConnection(host: String, port: Int, attemptToken: Int) {
         addOutputLine("Connecting to $host:$port...")
         adbWirelessHelper.startStellarViaAdb(
             host = host, port = port, coroutineScope = viewModelScope,
             onOutput = { output ->
+                if (attemptToken != adbAttemptToken) return@startStellarViaAdb
                 addOutputLine(output)
                 viewModelScope.launch(Dispatchers.Main) {
+                    if (attemptToken != adbAttemptToken) return@launch
                     val steps = _steps.value
                     val connectIndex = steps.indexOfFirst { it.title == context.getString(R.string.connect_adb_service) }
                     val verifyIndex = steps.indexOfFirst { it.title == context.getString(R.string.verify_connection) }
@@ -1573,6 +1597,7 @@ internal class StarterViewModel(
                             // 启动超时检查，2秒后如果还没开始等待 Binder，就自动开始
                             launch {
                                 delay(2000.milliseconds)
+                                if (attemptToken != adbAttemptToken) return@launch
                                 val currentSteps = _steps.value
                                 val currentBinderIndex = currentSteps.indexOfFirst { it.title == context.getString(R.string.wait_binder_response) }
                                 if (currentBinderIndex >= 0 &&
@@ -1605,6 +1630,7 @@ internal class StarterViewModel(
                 }
             },
             onError = { error ->
+                if (attemptToken != adbAttemptToken) return@startStellarViaAdb
                 if (_isCompleted.value) return@startStellarViaAdb
                 addOutputLine("错误：${error.message}")
                 // 只有 TLS 密钥被拒绝才需要重新配对。连接超时/断开不是
@@ -1620,7 +1646,9 @@ internal class StarterViewModel(
                 }
             },
             onSuccess = {
+                if (attemptToken != adbAttemptToken) return@startStellarViaAdb
                 viewModelScope.launch(Dispatchers.Main) {
+                    if (attemptToken != adbAttemptToken) return@launch
                     val steps = _steps.value
                     val binderIndex = steps.indexOfFirst { it.title == context.getString(R.string.wait_binder_response) }
                     if (binderIndex >= 0 && steps[binderIndex].status != StepStatus.RUNNING &&
@@ -1718,11 +1746,13 @@ internal class StarterViewModel(
     }
 
     private fun waitForService() {
-        viewModelScope.launch {
+        binderWaitJob?.cancel()
+        val waitToken = ++binderWaitToken
+        binderWaitJob = viewModelScope.launch {
             var binderReceived = false
             val listener = object : Stellar.OnBinderReceivedListener {
                 override fun onBinderReceived() {
-                    if (!binderReceived) {
+                    if (!binderReceived && waitToken == binderWaitToken) {
                         binderReceived = true
                         Stellar.removeBinderReceivedListener(this)
                         setSuccess()
@@ -1742,9 +1772,14 @@ internal class StarterViewModel(
             val maxWaitTime = 30000L
             val checkInterval = 300L
             var elapsed = 0L
+            var autoRetried = false
 
             while (elapsed < maxWaitTime && !binderReceived) {
                 delay(checkInterval.milliseconds)
+                if (waitToken != binderWaitToken) {
+                    Stellar.removeBinderReceivedListener(listener)
+                    return@launch
+                }
                 elapsed += checkInterval
 
                 if (!binderReceived && Stellar.pingBinder()) {
@@ -1759,12 +1794,43 @@ internal class StarterViewModel(
                     setError(Exception(getLastErrorMessage()), if (isRoot) 3 else 6)
                     return@launch
                 }
+
+                // 开机后首次启动时服务初始化可能较慢；等待 6 秒仍没有 Binder
+                // 就自动重新运行一次无线调试启动流程，而不是一直等到 30 秒超时。
+                if (!isRoot && !autoRetried && elapsed >= BINDER_WAIT_TIMEOUT_MS &&
+                    binderAutoRetryCount < MAX_BINDER_AUTO_RETRIES
+                ) {
+                    autoRetried = true
+                    Stellar.removeBinderReceivedListener(listener)
+                    binderAutoRetryCount++
+                    Log.i(AppConstants.TAG, "等待 Binder 响应超时 6 秒，自动重新运行无线调试（第 $binderAutoRetryCount 次）")
+                    addOutputLine("等待 Binder 响应超时 6 秒，自动重新运行无线调试（第 $binderAutoRetryCount 次）")
+                    restartWirelessDebuggingAfterBinderTimeout()
+                    return@launch
+                }
             }
 
             if (!binderReceived) {
                 Stellar.removeBinderReceivedListener(listener)
                 setError(Exception(context.getString(R.string.error_wait_service_timeout)), if (isRoot) 3 else 6)
             }
+        }
+    }
+
+    /**
+     * 「等待 Binder 响应」超过 6 秒时自动重新走一遍无线调试启动流程。
+     * 手动重试会清零自动重试计数，避免反复杀死正在初始化的服务进程。
+     */
+    private fun restartWirelessDebuggingAfterBinderTimeout() {
+        binderWaitToken++
+        adbAttemptToken++
+        binderWaitJob = null
+        _errorMessage.value = null
+        _isCompleted.value = false
+        viewModelScope.launch {
+            initializeSteps()
+            delay(300.milliseconds)
+            startProcess()
         }
     }
 

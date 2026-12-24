@@ -23,12 +23,12 @@ import roro.stellar.server.util.UserHandleCompat
 
 class ConfigManager {
 
-    private val mWriteRunner: Runnable = Runnable { saveToManager(config) }
+    private val mWriteRunner: Runnable = Runnable { saveToManagerSnapshot() }
 
     private val config: StellarConfig
     private val configLoadedFromManager: Boolean
     val packages: MutableMap<Int, PackageEntry>
-        get() = LinkedHashMap(config.packages)
+        get() = synchronized(this) { LinkedHashMap(config.packages) }
 
     init {
         val loadResult = loadFromManagerWithStatus()
@@ -72,85 +72,142 @@ class ConfigManager {
             }
         }
 
-        for (userId in UserManagerApis.getUserIdsNoThrow()) {
-            for (pi in PackageManagerCompat.getInstalledPackagesNoThrow(
-                (PackageManager.MATCH_ALL or PackageManager.GET_META_DATA or PackageManager.GET_PROVIDERS).toLong(),
-                userId
-            )) {
-                if (
-                    pi == null ||
-                    pi.applicationInfo == null ||
-                    (
-                        pi.applicationInfo!!.metaData
-                            ?.getString(PERMISSION_KEY, "")
-                            ?.split(",")
-                            ?.map { it.trim() }
-                            ?.any { PERMISSIONS.contains(it) } != true &&
-                            !ProviderDiscovery.hasStellarProvider(pi)
-                    ) ||
-                    pi.packageName == ServerConstants.MANAGER_APPLICATION_ID
-                ) {
-                    continue
-                }
-
-                val uid = pi.applicationInfo!!.uid
-
-                val packages = ArrayList<String>()
-                packages.add(pi.packageName)
-
-                updateLocked(uid, packages)
-                changed = true
-            }
-        }
-
-        for (entry in LinkedHashMap(config.packages)) {
-            val permissions = LinkedHashSet<String>()
-            val packages = PackageManagerApis.getPackagesForUidNoThrow(entry.key)
-            for (packageName in packages) {
-                val applicationInfo = PackageManagerCompat.getApplicationInfo(
-                    packageName, PackageManager.GET_META_DATA.toLong(),
-                    UserHandleCompat.getUserId(entry.key)
-                ) ?: continue
-                for (permission in (applicationInfo.metaData?.getString(PERMISSION_KEY, "")
-                    ?: "").split(",").map { it.trim() }) {
-                    if (PERMISSIONS.contains(permission)) {
-                        permissions.add(permission)
-                    }
-                }
-                val packageInfo = PackageManagerCompat.getPackageInfo(
-                    packageName,
-                    (PackageManager.GET_META_DATA or PackageManager.GET_PROVIDERS).toLong(),
-                    UserHandleCompat.getUserId(entry.key)
-                )
-                if (
-                    applicationInfo.metaData?.getBoolean(ShizukuApiConstants.META_DATA_KEY, false) == true ||
-                    packageInfo?.let { ProviderDiscovery.hasShizukuProvider(it) } == true
-                ) {
-                    permissions.add("shizuku")
-                }
-            }
-            val packageEntry = findLocked(entry.key)!!
-            val permissionsToRemove = mutableListOf<String>()
-            for (permission in entry.value.permissions) {
-                if (!permissions.contains(permission.key)) {
-                    permissionsToRemove.add(permission.key)
-                }
-            }
-            for (permissionKey in permissionsToRemove) {
-                packageEntry.permissions.remove(permissionKey)
-                changed = true
-            }
-            for (permission in permissions) {
-                if (packageEntry.permissions[permission] == null) {
-                    packageEntry.permissions[permission] = FLAG_ASK
-                    changed = true
-                }
-            }
-        }
-
         if (changed && configLoadedFromManager) {
             scheduleWriteLocked()
         }
+
+        // 开机后系统繁忙时，遍历所有用户和已安装应用会阻塞数十秒，
+        // 导致管理器在「等待 Binder 响应」阶段一直等不到服务。
+        // 配置已从管理器加载完成，先让服务就绪并投递 Binder，包扫描放到后台。
+        workerHandler.post { refreshPackageConfig() }
+    }
+
+    /**
+     * 后台扫描已安装应用，自动补充声明了 Stellar 权限或 Provider 的应用配置，
+     * 并重新计算每个配置条目的权限集合。
+     *
+     * 耗时的 PackageManager 查询都在锁外完成，只有结果合并时才持有锁，
+     * 避免阻塞其它线程的权限查询。
+     */
+    private fun refreshPackageConfig() {
+        val discovered = LinkedHashMap<Int, MutableList<String>>()
+        try {
+            for (userId in UserManagerApis.getUserIdsNoThrow()) {
+                for (pi in PackageManagerCompat.getInstalledPackagesNoThrow(
+                    (PackageManager.MATCH_ALL or PackageManager.GET_META_DATA or PackageManager.GET_PROVIDERS).toLong(),
+                    userId
+                )) {
+                    if (
+                        pi == null ||
+                        pi.applicationInfo == null ||
+                        (
+                            pi.applicationInfo!!.metaData
+                                ?.getString(PERMISSION_KEY, "")
+                                ?.split(",")
+                                ?.map { it.trim() }
+                                ?.any { PERMISSIONS.contains(it) } != true &&
+                                !ProviderDiscovery.hasStellarProvider(pi)
+                        ) ||
+                        pi.packageName == ServerConstants.MANAGER_APPLICATION_ID
+                    ) {
+                        continue
+                    }
+
+                    val uid = pi.applicationInfo!!.uid
+                    val list = discovered.getOrPut(uid) { ArrayList() }
+                    if (!list.contains(pi.packageName)) {
+                        list.add(pi.packageName)
+                    }
+                }
+            }
+        } catch (tr: Throwable) {
+            LOGGER.w(tr, "后台扫描已安装应用失败")
+        }
+
+        val snapshot = synchronized(this) { LinkedHashMap(config.packages) }
+        val allUids = LinkedHashSet<Int>()
+        allUids.addAll(snapshot.keys)
+        allUids.addAll(discovered.keys)
+
+        val permissionsByUid = HashMap<Int, Set<String>>()
+        for (uid in allUids) {
+            val permissions = LinkedHashSet<String>()
+            try {
+                val packages = PackageManagerApis.getPackagesForUidNoThrow(uid)
+                for (packageName in packages) {
+                    val applicationInfo = PackageManagerCompat.getApplicationInfo(
+                        packageName, PackageManager.GET_META_DATA.toLong(),
+                        UserHandleCompat.getUserId(uid)
+                    ) ?: continue
+                    for (permission in (applicationInfo.metaData?.getString(PERMISSION_KEY, "")
+                        ?: "").split(",").map { it.trim() }) {
+                        if (PERMISSIONS.contains(permission)) {
+                            permissions.add(permission)
+                        }
+                    }
+                    val packageInfo = PackageManagerCompat.getPackageInfo(
+                        packageName,
+                        (PackageManager.GET_META_DATA or PackageManager.GET_PROVIDERS).toLong(),
+                        UserHandleCompat.getUserId(uid)
+                    )
+                    if (
+                        applicationInfo.metaData?.getBoolean(ShizukuApiConstants.META_DATA_KEY, false) == true ||
+                        packageInfo?.let { ProviderDiscovery.hasShizukuProvider(it) } == true
+                    ) {
+                        permissions.add("shizuku")
+                    }
+                }
+            } catch (tr: Throwable) {
+                LOGGER.w(tr, "后台刷新 uid=%d 的权限失败", uid)
+                continue
+            }
+            permissionsByUid[uid] = permissions
+        }
+
+        synchronized(this) {
+            var changed = false
+            for ((uid, packages) in discovered) {
+                val entry = findLocked(uid)
+                if (entry == null) {
+                    val newEntry = PackageEntry()
+                    newEntry.permissions[PERMISSION_STELLAR] = FLAG_ASK
+                    newEntry.packages.addAll(packages)
+                    config.packages[uid] = newEntry
+                    changed = true
+                } else {
+                    for (packageName in packages) {
+                        if (!entry.packages.contains(packageName)) {
+                            entry.packages.add(packageName)
+                            changed = true
+                        }
+                    }
+                }
+            }
+
+            for ((uid, permissions) in permissionsByUid) {
+                val entry = findLocked(uid) ?: continue
+                val permissionsToRemove = entry.permissions.keys.filter { it !in permissions }
+                for (permissionKey in permissionsToRemove) {
+                    entry.permissions.remove(permissionKey)
+                    changed = true
+                }
+                for (permission in permissions) {
+                    if (entry.permissions[permission] == null) {
+                        entry.permissions[permission] = FLAG_ASK
+                        changed = true
+                    }
+                }
+            }
+
+            if (changed && configLoadedFromManager) {
+                scheduleWriteLocked()
+            }
+        }
+    }
+
+    private fun saveToManagerSnapshot() {
+        val json = synchronized(this) { GSON_OUT.toJson(config) }
+        saveToManagerJson(json)
     }
 
     private fun scheduleWriteLocked() {
@@ -433,8 +490,17 @@ class ConfigManager {
         }
 
         fun saveToManager(config: StellarConfig) {
+            val json = try {
+                GSON_OUT.toJson(config)
+            } catch (tr: Throwable) {
+                LOGGER.e(tr, "序列化配置失败")
+                return
+            }
+            saveToManagerJson(json)
+        }
+
+        private fun saveToManagerJson(json: String) {
             try {
-                val json = GSON_OUT.toJson(config)
                 val extras = Bundle().apply { putString("configJson", json) }
                 val result = callProvider("saveConfig", extras)
                 if (result != null) {
