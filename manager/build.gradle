@@ -5,7 +5,6 @@ import java.util.Properties
 
 plugins {
     id('com.android.application')
-    id('org.jetbrains.kotlin.android')
     id('org.jetbrains.kotlin.plugin.compose')
     id('com.google.devtools.ksp')
     id('dev.rikka.tools.refine')
@@ -13,6 +12,15 @@ plugins {
 }
 
 def rustJniOutDir = file("$buildDir/generated/rustJniLibs")
+
+// AGP 9 移除了 android.sdkDirectory，从环境变量或 local.properties 解析 SDK 目录
+def sdkDirPath = System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
+if (!sdkDirPath) {
+    def props = new Properties()
+    def localProps = rootProject.file('local.properties')
+    if (localProps.exists()) localProps.withInputStream { props.load(it) }
+    sdkDirPath = props.getProperty('sdk.dir')
+}
 
 interface InjectedExecOps {
     @javax.inject.Inject
@@ -139,7 +147,8 @@ def buildRustNative = tasks.register('buildRustNative') {
             logger.warn('Rust native components skipped: cargo/rustc not found')
             return
         }
-        def ndkDir = project.android.ndkDirectory
+        def ndkDir = project.android.ndkPath ? file(project.android.ndkPath)
+                : new File(sdkDirPath, "ndk/${project.android.ndkVersion}")
         def prebuiltRoot = new File(ndkDir, 'toolchains/llvm/prebuilt')
         def hostDir = prebuiltRoot.listFiles()?.find { it.isDirectory() }
         if (hostDir == null) {
@@ -209,11 +218,6 @@ tasks.configureEach { task ->
     if (task.name == 'preBuild') {
         task.dependsOn(buildRustNative)
     }
-    // COUI-Kit publishes minAgpVersion=9.1.0 metadata; this project builds with
-    // AGP 8.13.2 against the same compileSdk 37.0, so skip the metadata guard.
-    if (task.name.contains('AarMetadata')) {
-        task.enabled = false
-    }
 }
 
 autoResConfig {
@@ -223,7 +227,7 @@ autoResConfig {
     generateLocaleConfig = true
 }
 def collapseReleaseResourceNames = task('collapseReleaseResourceNames').doLast {
-    def aapt2 = Paths.get(project.android.sdkDirectory.path, 'build-tools', project.android.buildToolsVersion, 'aapt2')
+    def aapt2 = Paths.get(sdkDirPath, 'build-tools', project.android.buildToolsVersion, 'aapt2')
     def zip = Paths.get(project.buildDir.path, 'intermediates',
             'optimized_processed_res', 'release', 'optimizeReleaseResources', 'resources-release-optimize.ap_')
     def optimized = new File("${zip}.opt")
@@ -241,23 +245,31 @@ def collapseReleaseResourceNames = task('collapseReleaseResourceNames').doLast {
 afterEvaluate {
     tasks.findByName('optimizeReleaseResources')?.finalizedBy(collapseReleaseResourceNames)
 }
-android.applicationVariants.configureEach { variant ->
-    variant.outputs.configureEach {
-        outputFileName = "stellar-v${variant.versionName}-${variant.name}.apk"
-
-        variant.assembleProvider.get().doLast {
-            def outDir = new File(rootDir, "out")
-            def mappingDir = new File(outDir, "mapping").absolutePath
-            def apkDir = new File(outDir, "apk").absolutePath
-
-            if (variant.getBuildType().isMinifyEnabled()) {
+def minifiedVariants = []
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("stellar-v${rootProject.ext.versionName}-${variant.name}.apk")
+        }
+        if (variant.isMinifyEnabled()) {
+            minifiedVariants << variant
+        }
+    }
+}
+afterEvaluate {
+    minifiedVariants.each { variant ->
+        tasks.named("assemble${variant.name.capitalize()}").configure {
+            doLast {
+                def outDir = new File(rootDir, "out")
+                def mappingDir = new File(outDir, "mapping").absolutePath
+                def apkDir = new File(outDir, "apk").absolutePath
                 copy {
-                    from variant.mappingFileProvider.get()
+                    from file("${buildDir}/outputs/mapping/${variant.buildType}/mapping.txt")
                     into mappingDir
-                    rename { String fileName -> "mapping-${variant.versionName}.txt" }
+                    rename { "mapping-${rootProject.ext.versionName}.txt" }
                 }
                 copy {
-                    from outputFile
+                    from file("${buildDir}/outputs/apk/${variant.buildType}/stellar-v${rootProject.ext.versionName}-${variant.name}.apk")
                     into apkDir
                 }
             }
