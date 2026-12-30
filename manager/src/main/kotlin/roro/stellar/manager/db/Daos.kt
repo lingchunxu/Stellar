@@ -37,6 +37,9 @@ interface LogDao {
     @Insert
     fun insert(entity: LogEntity)
 
+    @Insert
+    fun insertAll(entities: List<LogEntity>)
+
     @Query("DELETE FROM logs")
     fun deleteAll()
 

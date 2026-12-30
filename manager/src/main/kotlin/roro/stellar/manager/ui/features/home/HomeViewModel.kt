@@ -146,8 +146,13 @@ class HomeViewModel : ViewModel() {
 
     fun restartService() {
         if (!Stellar.pingBinder()) return
+        // 先派生一个延迟 1 秒执行 starter 的子进程（父进程退出不影响它），
+        // 再通知当前服务退出并释放单实例锁，保证新实例能干净接管。
         try {
-            Stellar.newProcess(arrayOf("sh", "-c", Starter.internalCommand), null, null)
+            Stellar.newProcess(arrayOf("sh", "-c", "sleep 1; exec ${Starter.internalCommand}"), null, null)
+        } catch (_: Throwable) {}
+        try {
+            Stellar.exit()
         } catch (_: Throwable) {}
     }
 }

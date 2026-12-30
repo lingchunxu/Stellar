@@ -65,11 +65,26 @@ class StellarManagerProvider : StellarProvider() {
                 val level = parseLogLevel(line)
                 if (level < StellarSettings.getLogReportLevel()) return Bundle()
                 val now = System.currentTimeMillis()
-                val retentionHours = StellarSettings.getLogRetentionHours()
-                if (retentionHours > 0) {
-                    db.logDao().deleteOlderThan(now - retentionHours * 3_600_000L)
-                }
+                cleanupLogsIfNeeded(db, now)
                 db.logDao().insert(LogEntity(line = line, timestamp = now, level = level))
+                return Bundle()
+            }
+            METHOD_SAVE_LOGS -> {
+                val lines = extras?.getStringArrayList("lines") ?: return null
+                if (lines.isEmpty()) return Bundle()
+                val reportLevel = StellarSettings.getLogReportLevel()
+                val now = System.currentTimeMillis()
+                val entities = lines.mapNotNull { line ->
+                    val level = parseLogLevel(line)
+                    if (level < reportLevel) null
+                    else LogEntity(line = line, timestamp = now, level = level)
+                }
+                cleanupLogsIfNeeded(db, now)
+                if (entities.isNotEmpty()) {
+                    db.runInTransaction {
+                        db.logDao().insertAll(entities)
+                    }
+                }
                 return Bundle()
             }
             METHOD_GET_LOGS -> {
@@ -89,8 +104,28 @@ class StellarManagerProvider : StellarProvider() {
         return super.call(method, arg, extras)
     }
 
+    private fun cleanupLogsIfNeeded(db: AppDatabase, now: Long) {
+        val retentionHours = StellarSettings.getLogRetentionHours()
+        if (retentionHours <= 0) return
+        val shouldClean = synchronized(retentionLock) {
+            if (now - lastRetentionCleanupAt >= RETENTION_CLEANUP_INTERVAL_MS) {
+                lastRetentionCleanupAt = now
+                true
+            } else {
+                false
+            }
+        }
+        if (shouldClean) {
+            db.logDao().deleteOlderThan(now - retentionHours * 3_600_000L)
+        }
+    }
+
     companion object {
         private val GSON = GsonBuilder().create()
+        private val retentionLock = Any()
+        @Volatile private var lastRetentionCleanupAt = 0L
+        private const val RETENTION_CLEANUP_INTERVAL_MS = 5 * 60_000L
+        private const val METHOD_SAVE_LOGS = "saveLogs"
         const val METHOD_GET_SHIZUKU_COMPAT = "getShizukuCompat"
         const val KEY_SHIZUKU_COMPAT = "shizukuCompat"
         const val KEY_ACCESSIBILITY_AUTO_START = "accessibilityAutoStart"

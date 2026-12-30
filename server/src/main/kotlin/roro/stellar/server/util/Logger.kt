@@ -47,6 +47,7 @@ class Logger(private val tag: String?) {
         private val logBuffer = CopyOnWriteArrayList<LogEntry>()
         private val pendingPersist = ArrayList<String>()
         private val persistLock = Any()
+        private var flushScheduled = false
         private val executor = Executors.newSingleThreadExecutor()
 
         @Volatile
@@ -97,13 +98,15 @@ class Logger(private val tag: String?) {
             }
         }
 
-        private fun callProvider(method: String, arg: String?): Bundle? {
+        private fun callProvider(method: String, arg: String?, lines: ArrayList<String>? = null): Bundle? {
             val token: IBinder? = null
             var provider: android.content.IContentProvider? = null
             return try {
                 provider = ActivityManagerApis.getContentProviderExternal(PROVIDER, 0, token, PROVIDER)
                     ?: return null
-                IContentProviderUtils.callCompat(provider, null, PROVIDER, method, arg, Bundle())
+                val extras = Bundle()
+                if (lines != null) extras.putStringArrayList("lines", lines)
+                IContentProviderUtils.callCompat(provider, null, PROVIDER, method, arg, extras)
             } catch (_: Throwable) {
                 null
             } finally {
@@ -114,17 +117,39 @@ class Logger(private val tag: String?) {
         }
 
         private fun enqueuePersist(line: String) {
-            val ready = synchronized(persistLock) {
-                if (!providerReady) {
-                    pendingPersist.add(line)
-                    while (pendingPersist.size > MAX_PENDING_PERSIST) pendingPersist.removeAt(0)
-                    false
-                } else {
+            val shouldSchedule = synchronized(persistLock) {
+                pendingPersist.add(line)
+                while (pendingPersist.size > MAX_PENDING_PERSIST) pendingPersist.removeAt(0)
+                if (providerReady && !flushScheduled) {
+                    flushScheduled = true
                     true
+                } else {
+                    false
                 }
             }
-            if (ready) {
-                executor.execute { callProvider("saveLog", line) }
+            if (shouldSchedule) {
+                executor.execute { flushPendingLogs() }
+            }
+        }
+
+        /**
+         * 合并写入日志：一批日志一次 ContentProvider 调用与一次数据库事务完成，
+         * 避免每条日志都走 Binder + 数据库删除/插入事务（后台高频日志时非常耗电）。
+         */
+        private fun flushPendingLogs() {
+            while (true) {
+                val batch: List<String> = synchronized(persistLock) {
+                    if (pendingPersist.isEmpty()) {
+                        flushScheduled = false
+                        null
+                    } else {
+                        val count = pendingPersist.size.coerceAtMost(100)
+                        val copy = ArrayList(pendingPersist.subList(0, count))
+                        pendingPersist.subList(0, count).clear()
+                        copy
+                    }
+                } ?: return
+                callProvider("saveLogs", null, ArrayList(batch))
             }
         }
 
@@ -138,14 +163,17 @@ class Logger(private val tag: String?) {
         fun initProvider() {
             // Keep logs persisted by previous service sessions; retention is
             // enforced by the manager database and by the Rust log core.
-            val pending = synchronized(persistLock) {
+            val shouldSchedule = synchronized(persistLock) {
                 providerReady = true
-                val copy = pendingPersist.toList()
-                pendingPersist.clear()
-                copy
+                if (pendingPersist.isNotEmpty() && !flushScheduled) {
+                    flushScheduled = true
+                    true
+                } else {
+                    false
+                }
             }
-            if (pending.isNotEmpty()) {
-                executor.execute { pending.forEach { callProvider("saveLog", it) } }
+            if (shouldSchedule) {
+                executor.execute { flushPendingLogs() }
             }
         }
 

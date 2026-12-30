@@ -45,6 +45,20 @@ class StellarService : IStellarService.Stub() {
 
     internal val shizukuServiceIntercept: ShizukuServiceIntercept
 
+    val configManagerForBinderSender: ConfigManager
+        get() = configManager
+
+    fun hasAttachedManagerClient(uid: Int): Boolean =
+        clientManager.findClients(uid).any { it.client?.asBinder()?.isBinderAlive == true }
+
+    fun hasLiveClient(uid: Int): Boolean =
+        clientManager.findClients(uid).any {
+            it.client?.asBinder()?.isBinderAlive == true ||
+                it.shizukuApplication?.asBinder()?.isBinderAlive == true
+        }
+
+    private var singletonSocket: java.net.ServerSocket? = null
+
     @Volatile
     private var daemonPid: Int = -1
     @Volatile
@@ -55,6 +69,18 @@ class StellarService : IStellarService.Stub() {
     init {
         try {
             LOGGER.i("正在启动 Stellar 服务...")
+            // 单实例保护：绑定本地回环端口作为独占锁。进程退出/死亡时内核自动释放，
+            // 不会残留锁文件；跨 root(uid 0) 与 shell(uid 2000) 均有效。
+            // 避免 root 自启脚本与 ADB 各自拉起一个服务，导致系统观察者翻倍运行。
+            try {
+                val socket = java.net.ServerSocket()
+                socket.reuseAddress = false
+                socket.bind(java.net.InetSocketAddress("127.0.0.1", SINGLETON_LOCK_PORT), 1)
+                singletonSocket = socket
+            } catch (e: java.io.IOException) {
+                LOGGER.w("已有 Stellar 服务实例在运行（端口 %d 被占用），退出重复实例", SINGLETON_LOCK_PORT)
+                exitProcess(0)
+            }
 
             LOGGER.i("等待系统服务...")
             ServerBootstrap.waitSystemService("package")
@@ -153,7 +179,7 @@ class StellarService : IStellarService.Stub() {
             LOGGER.w("管理器 Binder 投递在重试 %d 次后仍失败", MAX_BINDER_DELIVERY_RETRIES)
         }
         try {
-            BinderSender.sendBinderToAuthorizedRunningClients(configManager)
+            BinderSender.onServiceReady(configManager)
             ManagerGrantHelper.grantWriteSecureSettings(managerAppId)
             if (configManager.isAccessibilityAutoStartEnabled()) {
                 ManagerGrantHelper.grantAccessibilityService()
@@ -415,6 +441,10 @@ class StellarService : IStellarService.Stub() {
         LOGGER.i("exit")
         userServiceManager.cleanupManagerApkCache()
         stopDaemon()
+        try {
+            singletonSocket?.close()
+        } catch (_: Throwable) {}
+        singletonSocket = null
         exitProcess(0)
     }
 
@@ -643,16 +673,20 @@ class StellarService : IStellarService.Stub() {
     private fun persistAdbTcpPort(port: Int) {
         if (port !in 1..65535) return
         try {
+            val current = android.os.SystemProperties.get("persist.adb.tcp.port", "")
+            if (current == port.toString()) return
             // 让 adbd 在下次开机时直接监听该端口，无需先连接 Wi-Fi 开启无线调试。
+            // 非 root（shell / app 域）无权限写该属性，失败时不打印大段堆栈。
             android.os.SystemProperties.set("persist.adb.tcp.port", port.toString())
             LOGGER.i("已设置开机 ADB 端口: $port")
         } catch (e: Throwable) {
-            LOGGER.w(e, "设置 persist.adb.tcp.port 失败")
+            LOGGER.d("未写入 persist.adb.tcp.port（非 root 无权限，属预期行为）: ${e.message}")
         }
     }
 
     companion object {
         private val LOGGER = Logger("StellarService")
+        private const val SINGLETON_LOCK_PORT = 48923
         private const val MAX_BINDER_DELIVERY_RETRIES = 20
         private const val BINDER_DELIVERY_RETRY_DELAY_MS = 500L
 
