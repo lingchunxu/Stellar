@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import roro.stellar.Stellar
+import roro.stellar.manager.BuildConfig
 import roro.stellar.manager.R
 import roro.stellar.manager.compat.ClipboardUtils
 import roro.stellar.manager.startup.command.Starter
@@ -95,7 +96,8 @@ fun HomeScreen(
                 ServerStatusCard(
                     isRunning = isRunning,
                     isRoot = isRoot,
-                    apiVersion = serviceStatus?.apiVersion ?: 0,
+                    versionName = serviceStatus?.versionName?.takeIf { it.isNotBlank() }
+                        ?: BuildConfig.VERSION_NAME,
                     onStopClick = { showPowerDialog = true }
                 )
             }

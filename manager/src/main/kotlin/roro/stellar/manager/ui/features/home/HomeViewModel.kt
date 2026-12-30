@@ -91,7 +91,12 @@ class HomeViewModel : ViewModel() {
             FeatureAvailability(RestrictedFeature.SECURE_SETTINGS_WRITE, writeSecureSettings),
             FeatureAvailability(RestrictedFeature.BOOT_ADB_START, bootAdbStart)
         ).filterNot { it.available }
-        return ServiceStatus(Stellar.uid, Stellar.version, grantRuntimePermission, featureStates)
+        val versionName = try {
+            Stellar.versionName
+        } catch (_: Throwable) {
+            null
+        }?.takeIf { it.isNotBlank() } ?: BuildConfig.VERSION_NAME
+        return ServiceStatus(Stellar.uid, Stellar.version, versionName, grantRuntimePermission, featureStates)
     }
 
     private fun hasRemotePermission(permission: String): Boolean =

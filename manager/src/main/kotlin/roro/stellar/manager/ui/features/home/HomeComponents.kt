@@ -63,7 +63,7 @@ private fun pageColors(): CouiPageColors {
 fun ServerStatusCard(
     isRunning: Boolean,
     isRoot: Boolean,
-    apiVersion: Int,
+    versionName: String,
     onStopClick: () -> Unit
 ) {
     val user = if (isRoot) "Root" else "ADB"
@@ -122,7 +122,7 @@ fun ServerStatusCard(
                     },
                     trailing = {
                         CouiText(
-                            text = "${apiVersion / 100}.${(apiVersion % 100) / 10}.${apiVersion % 10}",
+                            text = versionName,
                             kind = CouiTextKind.ItemValue,
                             color = colors.summary
                         )

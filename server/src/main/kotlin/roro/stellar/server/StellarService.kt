@@ -381,7 +381,6 @@ class StellarService : IStellarService.Stub() {
             startDaemon()
         } else {
             stopDaemon()
-            daemonPid = -1
         }
 
         LOGGER.i("进程守护已%s", if (enabled) "启用" else "禁用")
@@ -405,7 +404,9 @@ class StellarService : IStellarService.Stub() {
     }
 
     private fun stopDaemon() {
-        DaemonManager.stopDaemon()
+        val pid = daemonPid
+        daemonPid = -1
+        DaemonManager.stopDaemon(pid)
     }
 
     override fun exit() {
@@ -413,7 +414,6 @@ class StellarService : IStellarService.Stub() {
         permissionEnforcer.enforceManager(caller, "exit")
         LOGGER.i("exit")
         userServiceManager.cleanupManagerApkCache()
-        daemonPid = -1
         stopDaemon()
         exitProcess(0)
     }
@@ -587,6 +587,7 @@ class StellarService : IStellarService.Stub() {
 
     private fun startDaemon() {
         try {
+            stopDaemon()
             val myPid = android.os.Process.myPid()
             val classpath = System.getProperty("java.class.path") ?: return
             val startCmd = "CLASSPATH=$classpath app_process /system/bin --nice-name=stellar_server roro.stellar.server.StellarService &"

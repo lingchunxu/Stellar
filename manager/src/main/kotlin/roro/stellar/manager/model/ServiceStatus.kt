@@ -27,6 +27,7 @@ data class FeatureAvailability(
 data class ServiceStatus(
         val uid: Int = -1,
         val apiVersion: Int = -1,
+        val versionName: String = "",
         val permission: Boolean = false,
         val featureStates: List<FeatureAvailability> = emptyList()
 ) {
