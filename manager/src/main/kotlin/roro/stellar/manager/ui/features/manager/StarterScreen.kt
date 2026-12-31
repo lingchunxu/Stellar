@@ -1003,6 +1003,13 @@ internal class StarterViewModel(
 
     override fun onCleared() {
         AdbConnectGuard.clearForegroundBusy()
+        // 离开启动页时若仍在配对阶段，停止配对服务，避免它在后台继续 mDNS 搜索。
+        if (pairingPhase == PairingPhase.PAIRING) {
+            try {
+                context.stopService(Intent(context, AdbPairingService::class.java))
+            } catch (_: Throwable) {
+            }
+        }
         super.onCleared()
     }
 

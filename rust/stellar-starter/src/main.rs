@@ -284,14 +284,14 @@ fn switch_mnt_ns(pid: i32) -> i32 {
         return -1;
     };
     unsafe {
-        if libc::access(cpath.as_ptr(), libc::R_OK) == -1 {
-            return -1;
-        }
-        let fd = libc::open(cpath.as_ptr(), libc::O_RDONLY);
+        // 直接 open + setns(CLONE_NEWNS)：root 下不应被 access(R_OK) 的
+        // 权限检查误判；切到 init 的全局挂载命名空间后，服务端和
+        // newProcess 子进程才能看到完整的 /data（包括 /data/local/tmp）。
+        let fd = libc::open(cpath.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC);
         if fd < 0 {
             return -1;
         }
-        let res = libc::setns(fd, 0);
+        let res = libc::setns(fd, libc::CLONE_NEWNS);
         libc::close(fd);
         res
     }
@@ -518,7 +518,12 @@ fn main() {
     if uid == 0 {
         switch_cgroup_best_effort();
         if api_level() >= 29 {
-            switch_mnt_ns(1);
+            let res = switch_mnt_ns(1);
+            if res == 0 {
+                logd("已切换到全局挂载命名空间");
+            } else {
+                logd("切换全局挂载命名空间失败，保持当前挂载命名空间");
+            }
         }
     }
 

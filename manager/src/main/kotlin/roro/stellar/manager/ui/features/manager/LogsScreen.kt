@@ -62,6 +62,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -220,31 +222,36 @@ internal fun LogsScreen(
         loadLogs()
     }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1_000)
-            if (!isLoading && Stellar.pingBinder()) {
-                val latest = runCatching {
-                    withContext(Dispatchers.IO) { Stellar.getLogs().toServiceLogRows() }
-                }.getOrNull() ?: continue
-                val previous = allServiceLogs
-                if (previous != null && previous.size == latest.size &&
-                    previous.firstOrNull()?.key == latest.firstOrNull()?.key) {
-                    // No new records; skip recomposition entirely.
-                    continue
-                }
-                val addedCount = previous?.firstOrNull()?.key?.let { previousFirstKey ->
-                    latest.indexOfFirst { it.key == previousFirstKey }.coerceAtLeast(0)
-                } ?: (latest.size - logs.size).coerceAtLeast(0)
-                val wasAtTop = listState.firstVisibleItemIndex == 0 &&
-                    listState.firstVisibleItemScrollOffset == 0
-                val visibleCount = (logs.size + addedCount).coerceAtLeast(pageSize)
-                allServiceLogs = latest
-                logs = latest.take(visibleCount)
-                hasMore = logs.size < latest.size
-                if (addedCount > 0 && logs.isNotEmpty() && wasAtTop) {
-                    listState.scrollToItem(addedCount.coerceAtMost(logs.lastIndex))
-                    listState.animateScrollToItem(0)
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        // 退到后台/息屏后停止轮询，避免日志页在后台每秒唤醒读取日志耗电。
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(1_000)
+                if (!isLoading && Stellar.pingBinder()) {
+                    val latest = runCatching {
+                        withContext(Dispatchers.IO) { Stellar.getLogs().toServiceLogRows() }
+                    }.getOrNull() ?: continue
+                    val previous = allServiceLogs
+                    if (previous != null && previous.size == latest.size &&
+                        previous.firstOrNull()?.key == latest.firstOrNull()?.key
+                    ) {
+                        // No new records; skip recomposition entirely.
+                        continue
+                    }
+                    val addedCount = previous?.firstOrNull()?.key?.let { previousFirstKey ->
+                        latest.indexOfFirst { it.key == previousFirstKey }.coerceAtLeast(0)
+                    } ?: (latest.size - logs.size).coerceAtLeast(0)
+                    val wasAtTop = listState.firstVisibleItemIndex == 0 &&
+                        listState.firstVisibleItemScrollOffset == 0
+                    val visibleCount = (logs.size + addedCount).coerceAtLeast(pageSize)
+                    allServiceLogs = latest
+                    logs = latest.take(visibleCount)
+                    hasMore = logs.size < latest.size
+                    if (addedCount > 0 && logs.isNotEmpty() && wasAtTop) {
+                        listState.scrollToItem(addedCount.coerceAtMost(logs.lastIndex))
+                        listState.animateScrollToItem(0)
+                    }
                 }
             }
         }

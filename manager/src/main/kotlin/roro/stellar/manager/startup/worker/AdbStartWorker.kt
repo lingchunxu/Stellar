@@ -58,6 +58,7 @@ class AdbStartWorker(
         private const val KEY_MODE = "mode"
         private const val MODE_START_STELLAR = "start_stellar"
         private const val MODE_PREPARE_TCPIP = "prepare_tcpip"
+        private const val MAX_RETRY_ATTEMPTS = 3
 
         fun enqueue(context: Context) {
             enqueue(context, MODE_START_STELLAR)
@@ -401,7 +402,8 @@ class AdbStartWorker(
 
     private fun retryWithNotification(message: String): Result {
         BootStartNotifications.showNotification(applicationContext, message)
-        return Result.retry()
+        // 限制后台自启的重试次数，避免连接失败时按退避周期无限重试、反复唤醒应用。
+        return if (runAttemptCount >= MAX_RETRY_ATTEMPTS) Result.failure() else Result.retry()
     }
 
     private fun createForegroundInfo(message: String): ForegroundInfo {
