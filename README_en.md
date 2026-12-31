@@ -36,7 +36,8 @@ Stellar introduces the following core improvements over the original Shizuku:
 
 ### Startup & Service Optimizations
 
-- **Boot startup** — apps can attempt to auto-start at boot via boot broadcasts, accessibility service, or Root; supports pre-warming for offline startup
+- **Boot startup** — apps can attempt to auto-start at boot via boot broadcasts, accessibility service, or Root; supports pre-warming for offline startup. In Root script (SCRIPT) mode, if temporary root is gone after a cold boot so the script never runs, Stellar falls back to an ADB boot-start attempt after 90 seconds (backs off while pairing in foreground)
+
 - **Follow-startup** — apps can register as companion processes of the Stellar service, waking up automatically when the service starts
 - **Dual-process watchdog** — an optional daemon process lets Stellar and the daemon monitor each other and restart on abnormal termination
 

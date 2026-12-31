@@ -40,7 +40,8 @@ class AdbMdns(
     private val onMaxRefresh: (() -> Unit)? = null,
     private val onStatusUpdate: ((String) -> Unit)? = null,
     private val maxRefreshCount: Int = MAX_REFRESH_COUNT,
-    private val onPermissionRequired: (() -> Unit)? = null
+    private val onPermissionRequired: (() -> Unit)? = null,
+    totalTimeoutMillis: Long? = null
 ) {
 
     private val appContext: Context = context.applicationContext
@@ -73,8 +74,8 @@ class AdbMdns(
     private var startedAt = 0L
 
     /** Hard upper bound for a whole discovery round. */
-    private val timeoutMillis: Long =
-        (maxRefreshCount.coerceAtLeast(1) * CHECK_INTERVAL_MILLIS).coerceAtLeast(15_000L)
+    private val timeoutMillis: Long = totalTimeoutMillis?.coerceAtLeast(2_000L)
+        ?: (maxRefreshCount.coerceAtLeast(1) * CHECK_INTERVAL_MILLIS).coerceAtLeast(15_000L)
 
     private val timeoutRunnable = Runnable {
         if (running && !serviceFound) {
@@ -352,7 +353,10 @@ class AdbMdns(
                 if (!running || serviceFound) return@execute
 
                 val local = isLocalService(hostSnapshot)
-                val reachable = port in 1..65535 && isServiceReachable(hostSnapshot, port)
+                // 配对端口不要做普通 TCP 探测：adbd 的配对服务只接受一次 TLS 握手，
+                // 额外的连接/断开可能打断系统「使用配对码配对设备」会话并让弹窗消失。
+                val isPairing = serviceType == TLS_PAIRING
+                val reachable = port in 1..65535 && (isPairing || isServiceReachable(hostSnapshot, port))
                 Log.v(TAG, "端口验证 port=$port local=$local reachable=$reachable")
 
                 if (local && reachable) {

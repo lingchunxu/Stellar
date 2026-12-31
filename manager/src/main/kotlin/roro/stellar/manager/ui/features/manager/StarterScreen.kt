@@ -68,6 +68,7 @@ import kotlinx.coroutines.withContext
 import roro.stellar.Stellar
 import roro.stellar.manager.R
 import roro.stellar.manager.adb.AdbAuthRequiredException
+import roro.stellar.manager.adb.AdbConnectGuard
 import roro.stellar.manager.adb.AdbMdns
 import roro.stellar.manager.adb.AdbPairingService
 import roro.stellar.manager.adb.AdbWirelessHelper
@@ -1000,6 +1001,11 @@ internal class StarterViewModel(
     private var binderWaitToken: Int = 0
     private var binderAutoRetryCount: Int = 0
 
+    override fun onCleared() {
+        AdbConnectGuard.clearForegroundBusy()
+        super.onCleared()
+    }
+
     private companion object {
         const val BINDER_WAIT_TIMEOUT_MS = 6_000L
         const val MAX_BINDER_AUTO_RETRIES = 1
@@ -1197,26 +1203,14 @@ internal class StarterViewModel(
                     startProcess()
                 }
                 PairingPhase.PAIRING -> {
-                    if (detectedPort > 0) {
-                        _outputLines.value = emptyList()
-                        _errorMessage.value = null
-                        val currentSteps = _steps.value
-                        val pairingStepIndex = currentSteps.indexOfFirst { it.title == context.getString(R.string.wireless_debugging_pairing) }
-                        if (pairingStepIndex >= 0) {
-                            updateStep(pairingStepIndex, StepStatus.COMPLETED, context.getString(R.string.pairing_complete))
-                        }
-
-                        pairingPhase = PairingPhase.NONE
-                        delay(300.milliseconds)
-                        startAdbSteps()
-                    } else {
-                        _outputLines.value = emptyList()
-                        _errorMessage.value = null
-                        pairingPhase = PairingPhase.NONE
-                        initializeSteps()
-                        delay(300.milliseconds)
-                        startProcess()
-                    }
+                    // 配对完成后重新探测端口：启用无线调试后 adbd 会换到新的 TLS 端口，
+                    // 不能复用进入配对前检测到的旧端口（可能是已失效的固定 TCP/IP 端口）。
+                    _outputLines.value = emptyList()
+                    _errorMessage.value = null
+                    pairingPhase = PairingPhase.NONE
+                    initializeSteps()
+                    delay(300.milliseconds)
+                    startProcess()
                 }
                 PairingPhase.NONE -> {
                     _outputLines.value = emptyList()
@@ -1246,6 +1240,7 @@ internal class StarterViewModel(
     }
 
     private fun startProcess() {
+        AdbConnectGuard.markForegroundBusy()
         if (isRoot) {
             startRoot()
         } else {
@@ -1269,6 +1264,7 @@ internal class StarterViewModel(
                     updateStep(index, StepStatus.COMPLETED, if (index == lastIndex) context.getString(R.string.service_started_successfully) else context.getString(R.string.completed))
                 }
             }
+            AdbConnectGuard.clearForegroundBusy()
             _isCompleted.value = true
         }
     }
@@ -1297,6 +1293,7 @@ internal class StarterViewModel(
             // 只做普通 TCP 连通性探测。不要用 hasAdbPermission() 做试探握手：
             // 它会在每个未授权的候选端口上触发一次系统「允许无线调试」弹窗。
             val candidates = LinkedHashSet<Pair<String, Int>>().apply {
+                if (port in 1..65535) add(targetHost to port)
                 StellarSettings.getWirelessEndpoint()?.let { (savedHost, savedPort) ->
                     if (savedPort in 1..65535) add(savedHost to savedPort)
                 }
@@ -1415,7 +1412,8 @@ internal class StarterViewModel(
                     showEnableWirelessAdbStep()
                 }
             },
-            maxRefreshCount = 5,
+            maxRefreshCount = 2,
+            totalTimeoutMillis = 6_000L,
             onPermissionRequired = {
                 if (!handled) {
                     handled = true
@@ -1451,7 +1449,26 @@ internal class StarterViewModel(
         _currentStepIndex.value = 1
     }
 
+    /**
+     * 确保配对服务已启动；Android 17 缺少 ACCESS_LOCAL_NETWORK 时 mDNS 会被系统静默拦截，
+     * 此时自动请求一次权限，授权回调里会重新启动配对服务。
+     */
+    private fun ensurePairingServiceStarted() {
+        if (!atLeast30) return
+        if (_hasNotificationPermission.value && !needsLocalNetworkPermission()) {
+            startPairingService()
+            return
+        }
+        if (!LocalNetwork.hasAccess(context) && LocalNetwork.isRequired() &&
+            !StellarSettings.wasLocalNetworkPermissionRequested()
+        ) {
+            StellarSettings.markLocalNetworkPermissionRequested()
+            _localNetworkPermissionRequest.value = true
+        }
+    }
+
     private fun showPairingSteps() {
+        AdbConnectGuard.markForegroundBusy()
         pairingPhase = PairingPhase.PAIRING
         val hasPermission = _hasNotificationPermission.value
 
@@ -1475,9 +1492,7 @@ internal class StarterViewModel(
 
         // The pairing service also relies on mDNS, so it needs the local
         // network grant as well.
-        if (hasPermission && atLeast30 && !needsLocalNetworkPermission()) {
-            startPairingService()
-        }
+        ensurePairingServiceStarted()
     }
 
     /**
@@ -1501,6 +1516,7 @@ internal class StarterViewModel(
                     needsUserAction = true
                 )
                 _errorMessage.value = null // 不显示错误卡片，让用户重试配对
+                ensurePairingServiceStarted()
             } else {
                 initializeSteps()
                 if (detectedPort > 0) {

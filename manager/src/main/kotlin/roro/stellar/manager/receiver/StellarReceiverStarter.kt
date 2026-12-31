@@ -31,6 +31,12 @@ object StellarReceiverStarter {
         }
     }
 
+    /** SCRIPT 模式下用户点击失败通知「重试」时，立即执行一次 ADB 兜底启动。 */
+    fun startScriptFallbackNow(context: Context): Boolean {
+        if (Stellar.pingBinder()) return true
+        return adbStart(context)
+    }
+
     private fun adbStart(context: Context): Boolean {
         if (!atLeast30 &&
             EnvironmentUtils.getAdbTcpPort() <= 0

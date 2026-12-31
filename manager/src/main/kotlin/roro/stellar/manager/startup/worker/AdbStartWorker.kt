@@ -38,6 +38,7 @@ import roro.stellar.manager.AppConstants
 import roro.stellar.manager.R
 import roro.stellar.manager.StellarSettings
 import roro.stellar.manager.adb.AdbAuthRequiredException
+import roro.stellar.manager.adb.AdbConnectGuard
 import roro.stellar.manager.adb.AdbMdns
 import roro.stellar.manager.adb.AdbWirelessHelper
 import roro.stellar.manager.startup.notification.BootStartNotifications
@@ -53,6 +54,7 @@ class AdbStartWorker(
     companion object {
         private const val TAG = AppConstants.TAG
         private const val UNIQUE_WORK_NAME = "stellar_adb_boot_start"
+        private const val SCRIPT_FALLBACK_WORK_NAME = "stellar_script_boot_adb_fallback"
         private const val KEY_MODE = "mode"
         private const val MODE_START_STELLAR = "start_stellar"
         private const val MODE_PREPARE_TCPIP = "prepare_tcpip"
@@ -63,6 +65,28 @@ class AdbStartWorker(
 
         fun enqueuePrepareTcpip(context: Context) {
             enqueue(context, MODE_PREPARE_TCPIP)
+        }
+
+        /**
+         * SCRIPT 模式下的延迟兜底自启：等待 90 秒让 root 脚本先尝试启动；
+         * 独立队列名，不与普通 ADB 自启互相 REPLACE，使用 KEEP 避免重复任务叠加。
+         */
+        fun enqueueScriptBootFallback(context: Context) {
+            val constraintsBuilder = Constraints.Builder()
+            if (EnvironmentUtils.getAdbTcpPort() <= 0) {
+                constraintsBuilder.setRequiredNetworkType(NetworkType.UNMETERED)
+            }
+            val request = OneTimeWorkRequestBuilder<AdbStartWorker>()
+                .setConstraints(constraintsBuilder.build())
+                .setInitialDelay(90L, java.util.concurrent.TimeUnit.SECONDS)
+                .setInputData(workDataOf(KEY_MODE to MODE_START_STELLAR))
+                .build()
+
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                SCRIPT_FALLBACK_WORK_NAME,
+                ExistingWorkPolicy.KEEP,
+                request
+            )
         }
 
         private fun enqueue(context: Context, mode: String) {
@@ -91,6 +115,7 @@ class AdbStartWorker(
 
         fun cancel(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
+            WorkManager.getInstance(context).cancelUniqueWork(SCRIPT_FALLBACK_WORK_NAME)
             BootStartNotifications.dismiss(context)
         }
     }
@@ -112,6 +137,13 @@ class AdbStartWorker(
             if (mode == MODE_START_STELLAR && Stellar.pingBinder()) {
                 Log.i(TAG, "Stellar 已在运行，无需重启")
                 BootStartNotifications.dismiss(applicationContext)
+                return Result.success()
+            }
+
+            // 用户正在前台启动页配对/查看端口时，后台自启不得发起竞争连接，
+            // 否则第二个 socket 可能把系统授权/配对弹窗顶掉。
+            if (mode == MODE_START_STELLAR && AdbConnectGuard.isForegroundBusy()) {
+                Log.i(TAG, "前台启动/配对进行中，跳过本次后台 ADB 自启")
                 return Result.success()
             }
 

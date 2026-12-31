@@ -21,8 +21,8 @@ class BootStartActionReceiver : BroadcastReceiver() {
                         when (StellarSettings.getBootMode()) {
                             StellarSettings.BootMode.BROADCAST -> StellarReceiverStarter.start(context)
                             StellarSettings.BootMode.TCPIP_PREWARM -> AdbStartWorker.enqueuePrepareTcpip(context)
-                            StellarSettings.BootMode.NONE,
-                            StellarSettings.BootMode.SCRIPT -> Unit
+                            StellarSettings.BootMode.SCRIPT -> StellarReceiverStarter.startScriptFallbackNow(context)
+                            StellarSettings.BootMode.NONE -> Unit
                         }
                     }
                     ACTION_CANCEL -> {

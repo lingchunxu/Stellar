@@ -167,7 +167,7 @@ class AdbWirelessHelper {
                     return@launch
                 }
 
-                if (!waitForAdbPortAvailable(host, port, timeoutMs = 3000L)) {
+                if (!waitForAdbPortAvailable(host, port, timeoutMs = 1200L)) {
                     Log.w(AppConstants.TAG, "等待ADB端口${port}可用超时")
                     onError(Exception("等待ADB端口${port}可用超时"))
                     return@launch

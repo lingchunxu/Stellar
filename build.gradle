@@ -22,6 +22,6 @@ subprojects {
 apply from: 'api/manifest.gradle'
 
 ext {
-    versionCode = 123000
-    versionName = "1.23"
+    versionCode = 128000
+    versionName = "1.28"
 }

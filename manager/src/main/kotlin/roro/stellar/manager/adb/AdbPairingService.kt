@@ -50,6 +50,8 @@ class AdbPairingService : Service() {
         private const val replyAction = "reply"
         private const val remoteInputResultKey = "paring_code"
         private const val portKey = "paring_code"
+        // 配对服务需要一直搜索到用户打开「使用配对码配对设备」为止（原默认 15*3s=45s 太短）。
+        private const val PAIRING_MAX_REFRESH_COUNT = 300
 
         @Volatile
         private var isRunning = false
@@ -70,6 +72,7 @@ class AdbPairingService : Service() {
     private var adbMdns: AdbMdns? = null
     private val retryHandler = Handler(Looper.getMainLooper())
     private var discoveredPort: Int = -1
+    private var inputNotificationPort: Int = -1
 
     private val observer = Observer<Int> { port ->
         Log.i(tag, "配对服务端口: $port")
@@ -78,6 +81,8 @@ class AdbPairingService : Service() {
         }
 
         discoveredPort = port
+        if (inputNotificationPort == port) return@Observer
+        inputNotificationPort = port
 
         val notification = createInputNotification(port)
         try {
@@ -135,13 +140,24 @@ class AdbPairingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification = when (intent?.action) {
             startAction -> {
-                onStart()
+                if (isRunning && started) {
+                    // 已在搜索/已找到端口：保持当前通知（尤其是输入配对码通知），
+                    // 不要重复 startForeground 把它冲回“正在搜索”。
+                    if (discoveredPort > 0) createInputNotification(discoveredPort) else searchingNotification
+                } else {
+                    onStart()
+                }
             }
             replyAction -> {
-                val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(remoteInputResultKey) ?: ""
-                val port = intent.getIntExtra(portKey, -1)
-                if (port != -1) {
-                    onInput(code.toString(), port)
+                val code = (RemoteInput.getResultsFromIntent(intent)?.getCharSequence(remoteInputResultKey) ?: "")
+                    .toString().trim()
+                val port = intent.getIntExtra(portKey, -1).let { if (it > 0) it else discoveredPort }
+                if (port > 0 && code.isNotEmpty()) {
+                    inputNotificationPort = -1
+                    onInput(code, port)
+                } else if (port > 0) {
+                    // 空配对码：保持输入通知，让用户重新输入。
+                    createInputNotification(port)
                 } else {
                     onStart()
                 }
@@ -181,7 +197,8 @@ class AdbPairingService : Service() {
             this,
             AdbMdns.TLS_PAIRING,
             observer,
-            onMaxRefresh = { onSearchMaxRefresh() }
+            onMaxRefresh = { onSearchMaxRefresh() },
+            maxRefreshCount = PAIRING_MAX_REFRESH_COUNT
         ).apply { start() }
     }
 
@@ -204,14 +221,16 @@ class AdbPairingService : Service() {
         adbMdns = null
         connectMdns?.destroy()
         connectMdns = null
+        inputNotificationPort = -1
     }
 
     private fun onStart(): Notification {
         if (isRunning && started) {
             Log.i(tag, "服务已在运行，忽略重复启动")
-            return searchingNotification
+            return if (discoveredPort > 0) createInputNotification(discoveredPort) else searchingNotification
         }
         isRunning = true
+        inputNotificationPort = -1
         startSearch()
         return searchingNotification
     }
@@ -225,6 +244,7 @@ class AdbPairingService : Service() {
         stopSearch()
         adbMdns?.destroy()
         adbMdns = null
+        inputNotificationPort = -1
         return onStart()
     }
 
@@ -327,6 +347,7 @@ class AdbPairingService : Service() {
                 }
 
                 retryHandler.postDelayed({
+                    inputNotificationPort = -1
                     val retryNotification = createManualInputNotification(discoveredPort)
                     try {
                         if (atLeast34) {
