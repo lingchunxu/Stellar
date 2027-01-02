@@ -45,6 +45,22 @@ class StellarService : IStellarService.Stub() {
 
     internal val shizukuServiceIntercept: ShizukuServiceIntercept
 
+    internal val configManagerForSender: ConfigManager
+        get() = configManager
+
+    internal fun hasAttachedManagerClient(uid: Int): Boolean =
+        clientManager.findClients(uid).any { it.client?.asBinder()?.isBinderAlive == true }
+
+    internal fun hasLiveClientForSender(uid: Int): Boolean =
+        clientManager.findClients(uid).any { rec ->
+            val c = rec.client
+            val sh = rec.shizukuApplication
+            (c != null && c.asBinder().isBinderAlive) || (sh != null && sh.asBinder().isBinderAlive)
+        }
+
+    @Volatile
+    private var lastManagerDeathBinder: android.os.IBinder? = null
+
     @Volatile
     private var daemonPid: Int = -1
     @Volatile
@@ -114,28 +130,38 @@ class StellarService : IStellarService.Stub() {
             register(this)
 
             LOGGER.i("发送 Binder 到客户端...")
-            mainHandler.post {
-                try {
-                    BinderDistributor.sendBinderToManager(this)
-                    BinderSender.sendBinderToAuthorizedRunningClients(configManager)
-                    ManagerGrantHelper.grantWriteSecureSettings(managerAppId)
-                    if (configManager.isAccessibilityAutoStartEnabled()) {
-                        ManagerGrantHelper.grantAccessibilityService()
-                    }
-                    FollowStellarStartupExt.schedule(this, configManager)
-                    if (configManager.isDaemonEnabled()) {
-                        startDaemon()
-                        LOGGER.i("已启动进程守护")
-                    }
-                    notifyClientsServiceStarted()
-                    LOGGER.i("Stellar 服务启动完成")
-                } catch (e: Throwable) {
-                    LOGGER.e(e, "发送 Binder 失败")
-                }
-            }
+            mainHandler.post { deliverStartupBinder(0) }
         } catch (e: Throwable) {
             LOGGER.e(e, "Stellar 服务初始化失败")
             exitProcess(1)
+        }
+    }
+
+    private fun deliverStartupBinder(attempt: Int) {
+        val delivered = try {
+            BinderDistributor.sendBinderToManager(this)
+        } catch (_: Throwable) {
+            false
+        }
+        if (!delivered && attempt < 20) {
+            mainHandler.postDelayed({ deliverStartupBinder(attempt + 1) }, 500L)
+            return
+        }
+        try {
+            BinderSender.sendBinderToAuthorizedRunningClients(configManager)
+            ManagerGrantHelper.grantWriteSecureSettings(managerAppId)
+            if (configManager.isAccessibilityAutoStartEnabled()) {
+                ManagerGrantHelper.grantAccessibilityService()
+            }
+            FollowStellarStartupExt.schedule(this, configManager)
+            if (configManager.isDaemonEnabled()) {
+                startDaemon()
+                LOGGER.i("已启动进程守护")
+            }
+            notifyClientsServiceStarted()
+            LOGGER.i("Stellar 服务启动完成")
+        } catch (e: Throwable) {
+            LOGGER.e(e, "发送 Binder 失败")
         }
     }
 
@@ -445,16 +471,22 @@ class StellarService : IStellarService.Stub() {
                 LOGGER.i("管理器已连接，授予无障碍服务权限...")
                 ManagerGrantHelper.grantAccessibilityService()
             }
-            try {
-                application.asBinder().linkToDeath({
-                    LOGGER.i("管理器进程已死亡")
-                    if (configManager.isAccessibilityAutoStartEnabled()) {
-                        LOGGER.i("正在授予无障碍服务权限...")
-                        ManagerGrantHelper.grantAccessibilityService()
-                    }
-                }, 0)
-            } catch (e: Throwable) {
-                LOGGER.w(e, "监控管理器进程死亡失败")
+            val managerBinder = application.asBinder()
+            val registerDeath = synchronized(this) {
+                if (lastManagerDeathBinder === managerBinder) false
+                else {
+                    lastManagerDeathBinder = managerBinder
+                    true
+                }
+            }
+            if (registerDeath) {
+                try {
+                    managerBinder.linkToDeath({
+                        LOGGER.i("管理器进程已死亡")
+                    }, 0)
+                } catch (e: Throwable) {
+                    LOGGER.w(e, "监控管理器进程死亡失败")
+                }
             }
         }
 

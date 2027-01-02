@@ -1,5 +1,6 @@
 package roro.stellar.server.util
 
+import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
@@ -8,7 +9,7 @@ import roro.stellar.server.api.IContentProviderUtils
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.CopyOnWriteArrayList
+import java.util.ArrayDeque
 import java.util.concurrent.Executors
 
 data class LogEntry(
@@ -37,7 +38,8 @@ class Logger(private val tag: String?) {
     companion object {
         private const val MAX_LOG_ENTRIES = 500
         private const val PROVIDER = "roro.stellar.manager.stellar"
-        private val logBuffer = CopyOnWriteArrayList<LogEntry>()
+        private val logLock = Any()
+        private val logBuffer = ArrayDeque<LogEntry>()
         private val executor = Executors.newSingleThreadExecutor()
         private var providerReady = false
 
@@ -45,40 +47,37 @@ class Logger(private val tag: String?) {
             providerReady = true
             executor.execute {
                 callProvider("clearLogs", null)
-                logBuffer.filter { it.level == Log.ERROR }
-                    .forEach { entry -> callProvider("saveLog", entry.format()) }
+                val errors = synchronized(logLock) { logBuffer.filter { it.level == Log.ERROR } }
+                errors.forEach { entry -> callProvider("saveLog", entry.format()) }
             }
         }
 
         private fun callProvider(method: String, arg: String?): Bundle? {
-            val token: IBinder? = null
-            var provider: android.content.IContentProvider? = null
+            val token: IBinder = Binder()
             return try {
-                provider = ActivityManagerApis.getContentProviderExternal(PROVIDER, 0, token, PROVIDER)
+                val provider = ActivityManagerApis.getContentProviderExternal(PROVIDER, 0, token, PROVIDER)
                     ?: return null
                 IContentProviderUtils.callCompat(provider, null, PROVIDER, method, arg, Bundle())
             } catch (_: Throwable) {
                 null
             } finally {
-                if (provider != null) {
-                    try { ActivityManagerApis.removeContentProviderExternal(PROVIDER, token) } catch (_: Throwable) {}
-                }
+                try { ActivityManagerApis.removeContentProviderExternal(PROVIDER, token) } catch (_: Throwable) {}
             }
         }
 
         @JvmStatic
         fun getLogsSince(sinceTimestamp: Long): List<String> =
-            logBuffer.filter { it.timestamp >= sinceTimestamp }.map { it.format() }
+            synchronized(logLock) { logBuffer.filter { it.timestamp >= sinceTimestamp }.map { it.format() } }
 
         @JvmStatic
-        fun getLogs(): List<LogEntry> = logBuffer.toList()
+        fun getLogs(): List<LogEntry> = synchronized(logLock) { logBuffer.toList() }
 
         @JvmStatic
-        fun getLogsFormatted(): List<String> = logBuffer.map { it.format() }
+        fun getLogsFormatted(): List<String> = synchronized(logLock) { logBuffer.map { it.format() } }
 
         @JvmStatic
         fun clearLogs() {
-            logBuffer.clear()
+            synchronized(logLock) { logBuffer.clear() }
             if (!providerReady) return
             executor.execute { callProvider("clearLogs", null) }
         }
@@ -86,8 +85,10 @@ class Logger(private val tag: String?) {
         @JvmStatic
         internal fun addLog(level: Int, tag: String?, message: String) {
             val entry = LogEntry(System.currentTimeMillis(), level, tag, message)
-            logBuffer.add(entry)
-            while (logBuffer.size > MAX_LOG_ENTRIES) logBuffer.removeAt(0)
+            synchronized(logLock) {
+                logBuffer.addLast(entry)
+                while (logBuffer.size > MAX_LOG_ENTRIES) logBuffer.removeFirst()
+            }
             if (!providerReady || level != Log.ERROR) return
             executor.execute { callProvider("saveLog", entry.format()) }
         }

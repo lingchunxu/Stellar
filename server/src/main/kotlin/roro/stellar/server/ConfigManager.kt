@@ -28,128 +28,93 @@ class ConfigManager {
     private val config: StellarConfig
     private val configLoadedFromManager: Boolean
     val packages: MutableMap<Int, PackageEntry>
-        get() = LinkedHashMap(config.packages)
+        get() = synchronized(this) { LinkedHashMap(config.packages) }
 
     init {
         val loadResult = loadFromManagerWithStatus()
         this.config = loadResult.first
         this.configLoadedFromManager = loadResult.second
+        // 全量扫描放到后台，查询阶段不持锁，避免阻塞服务端启动投递 Binder
+        workerHandler.post { refreshConfigFromPackages() }
+    }
 
-        var changed = false
-
-        for (entry in LinkedHashMap(config.packages)) {
-
-            val packages = PackageManagerApis.getPackagesForUidNoThrow(entry.key)
-            if (packages.isEmpty()) {
-                LOGGER.i("remove config for uid %d since it has gone", entry.key)
-                config.packages.remove(entry.key)
-                changed = true
-                continue
-            }
-
-            var needRemoving = true
-
-            for (packageName in entry.value.packages) {
-                if (packages.contains(packageName)) {
-                    needRemoving = false
-                    break
-                }
-            }
-
-            val rawSize = entry.value.packages.size
-            val s = LinkedHashSet(entry.value.packages)
-            entry.value.packages.clear()
-            entry.value.packages.addAll(s)
-            val shrunkSize = entry.value.packages.size
-            if (shrunkSize < rawSize) {
-                LOGGER.w("entry.packages has duplicate! Shrunk. (%d -> %d)", rawSize, shrunkSize)
-            }
-
-            if (needRemoving) {
-                LOGGER.i("remove config for uid %d since the packages for it changed", entry.key)
-                config.packages.remove(entry.key)
-                changed = true
-            }
-        }
-
-        for (userId in UserManagerApis.getUserIdsNoThrow()) {
-            for (pi in PackageManagerCompat.getInstalledPackagesNoThrow(
-                (PackageManager.MATCH_ALL or PackageManager.GET_META_DATA or PackageManager.GET_PROVIDERS).toLong(),
-                userId
-            )) {
-                if (
-                    pi == null ||
-                    pi.applicationInfo == null ||
-                    (
-                        pi.applicationInfo!!.metaData
-                            ?.getString(PERMISSION_KEY, "")
-                            ?.split(",")
-                            ?.map { it.trim() }
-                            ?.any { PERMISSIONS.contains(it) } != true &&
-                            !ProviderDiscovery.hasStellarProvider(pi)
-                    ) ||
-                    pi.packageName == ServerConstants.MANAGER_APPLICATION_ID
-                ) {
-                    continue
-                }
-
-                val uid = pi.applicationInfo!!.uid
-
-                val packages = ArrayList<String>()
-                packages.add(pi.packageName)
-
-                updateLocked(uid, packages)
-                changed = true
-            }
-        }
-
-        for (entry in LinkedHashMap(config.packages)) {
-            val permissions = LinkedHashSet<String>()
-            val packages = PackageManagerApis.getPackagesForUidNoThrow(entry.key)
-            for (packageName in packages) {
-                val applicationInfo = PackageManagerCompat.getApplicationInfo(
-                    packageName, PackageManager.GET_META_DATA.toLong(),
-                    UserHandleCompat.getUserId(entry.key)
-                ) ?: continue
-                for (permission in (applicationInfo.metaData?.getString(PERMISSION_KEY, "")
-                    ?: "").split(",").map { it.trim() }) {
-                    if (PERMISSIONS.contains(permission)) {
-                        permissions.add(permission)
+    private fun refreshConfigFromPackages() {
+        try {
+            val discovered = LinkedHashMap<Int, MutableList<String>>()
+            val shizukuUids = HashSet<Int>()
+            for (userId in UserManagerApis.getUserIdsNoThrow()) {
+                val installed = PackageManagerCompat.getInstalledPackagesNoThrow(
+                    (PackageManager.MATCH_ALL or PackageManager.GET_META_DATA or PackageManager.GET_PROVIDERS).toLong(),
+                    userId
+                )
+                for (pi in installed) {
+                    val appInfo = pi?.applicationInfo ?: continue
+                    if (pi.packageName == ServerConstants.MANAGER_APPLICATION_ID) continue
+                    val meta = appInfo.metaData
+                    val isStellar = meta?.getString(PERMISSION_KEY, "")?.split(",")
+                        ?.map { it.trim() }?.any { PERMISSIONS.contains(it) } == true ||
+                        ProviderDiscovery.hasStellarProvider(pi)
+                    val isShizuku = meta?.getBoolean(ShizukuApiConstants.META_DATA_KEY, false) == true ||
+                        meta?.getString(ShizukuApiConstants.META_DATA_KEY)?.equals("true", ignoreCase = true) == true ||
+                        ProviderDiscovery.hasShizukuProvider(pi)
+                    if (!isStellar && !isShizuku) continue
+                    if (isShizuku) shizukuUids.add(appInfo.uid)
+                    discovered.getOrPut(appInfo.uid) { ArrayList() }.let { list ->
+                        if (!list.contains(pi.packageName)) list.add(pi.packageName)
                     }
                 }
-                val packageInfo = PackageManagerCompat.getPackageInfo(
-                    packageName,
-                    (PackageManager.GET_META_DATA or PackageManager.GET_PROVIDERS).toLong(),
-                    UserHandleCompat.getUserId(entry.key)
-                )
-                if (
-                    applicationInfo.metaData?.getBoolean(ShizukuApiConstants.META_DATA_KEY, false) == true ||
-                    packageInfo?.let { ProviderDiscovery.hasShizukuProvider(it) } == true
-                ) {
-                    permissions.add("shizuku")
-                }
             }
-            val packageEntry = findLocked(entry.key)!!
-            val permissionsToRemove = mutableListOf<String>()
-            for (permission in entry.value.permissions) {
-                if (!permissions.contains(permission.key)) {
-                    permissionsToRemove.add(permission.key)
-                }
-            }
-            for (permissionKey in permissionsToRemove) {
-                packageEntry.permissions.remove(permissionKey)
-                changed = true
-            }
-            for (permission in permissions) {
-                if (packageEntry.permissions[permission] == null) {
-                    packageEntry.permissions[permission] = FLAG_ASK
-                    changed = true
-                }
-            }
-        }
 
-        if (changed && configLoadedFromManager) {
-            scheduleWriteLocked()
+            val permissionsByUid = HashMap<Int, LinkedHashSet<String>>()
+            for ((uid, pkgs) in discovered) {
+                val stellarPerms = LinkedHashSet<String>()
+                for (pkg in pkgs) {
+                    val applicationInfo = PackageManagerCompat.getApplicationInfo(
+                        pkg, PackageManager.GET_META_DATA.toLong(), UserHandleCompat.getUserId(uid)
+                    ) ?: continue
+                    val rawMeta = applicationInfo.metaData?.getString(PERMISSION_KEY, "") ?: ""
+                    for (p in rawMeta.split(",").map { it.trim() }) {
+                        if (PERMISSIONS.contains(p)) stellarPerms.add(p)
+                    }
+                }
+                val ordered = LinkedHashSet<String>()
+                ordered.addAll(stellarPerms)
+                if (shizukuUids.contains(uid)) ordered.add("shizuku")
+                permissionsByUid[uid] = ordered
+            }
+
+            synchronized(this) {
+                var changed = false
+                for ((uid, pkgs) in discovered) {
+                    val perms = permissionsByUid[uid] ?: continue
+                    var entry = config.packages[uid]
+                    if (entry == null) {
+                        entry = PackageEntry()
+                        config.packages[uid] = entry
+                    }
+                    for (pkg in pkgs) {
+                        if (!entry.packages.contains(pkg)) {
+                            entry.packages.add(pkg)
+                            changed = true
+                        }
+                    }
+                    if (perms.isNotEmpty()) {
+                        val old = LinkedHashMap(entry.permissions)
+                        val next = LinkedHashMap<String, Int>()
+                        for (k in perms) next[k] = old[k] ?: FLAG_ASK
+                        if (next != old) {
+                            entry.permissions.clear()
+                            entry.permissions.putAll(next)
+                            changed = true
+                        }
+                    }
+                }
+                if (changed && configLoadedFromManager) {
+                    scheduleWriteLocked()
+                }
+            }
+        } catch (tr: Throwable) {
+            LOGGER.w(tr, "后台刷新配置异常")
         }
     }
 
@@ -369,19 +334,16 @@ class ConfigManager {
         private const val MANAGER_PROVIDER = "${ServerConstants.MANAGER_APPLICATION_ID}.stellar"
 
         private fun callProvider(method: String, extras: Bundle?): Bundle? {
-            val token: IBinder? = null
-            var provider: android.content.IContentProvider? = null
+            val token: IBinder = android.os.Binder()
             return try {
-                provider = ActivityManagerApis.getContentProviderExternal(MANAGER_PROVIDER, 0, token, MANAGER_PROVIDER)
+                val provider = ActivityManagerApis.getContentProviderExternal(MANAGER_PROVIDER, 0, token, MANAGER_PROVIDER)
                     ?: return null
                 IContentProviderUtils.callCompat(provider, null, MANAGER_PROVIDER, method, null, extras ?: Bundle())
             } catch (tr: Throwable) {
                 LOGGER.e(tr, "ContentProvider 调用失败: %s", method)
                 null
             } finally {
-                if (provider != null) {
-                    try { ActivityManagerApis.removeContentProviderExternal(MANAGER_PROVIDER, token) } catch (_: Throwable) {}
-                }
+                try { ActivityManagerApis.removeContentProviderExternal(MANAGER_PROVIDER, token) } catch (_: Throwable) {}
             }
         }
 
