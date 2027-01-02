@@ -130,7 +130,14 @@ private class PairingContext private constructor(private val nativePtr: Long) {
 
     fun decrypt(`in`: ByteArray) = nativeDecrypt(nativePtr, `in`)
 
-    fun destroy() = nativeDestroy(nativePtr)
+    private var destroyed = false
+
+    fun destroy() {
+        if (!destroyed) {
+            destroyed = true
+            nativeDestroy(nativePtr)
+        }
+    }
 
     private external fun nativeMsg(nativePtr: Long): ByteArray
 
@@ -285,7 +292,7 @@ class AdbPairingClient(private val host: String, private val port: Int, private 
         runCatching { outputStream.close() }
         runCatching { socket.close() }
 
-        if (state != State.Ready) {
+        if (::pairingContext.isInitialized) {
             pairingContext.destroy()
         }
     }

@@ -73,6 +73,8 @@ class AdbPairingService : Service() {
     private val retryHandler = Handler(Looper.getMainLooper())
     private var discoveredPort: Int = -1
     private var inputNotificationPort: Int = -1
+    // 防止同一时刻并发发起多个配对 TLS 连接打到 adbd 配对端口导致系统弹窗被踢断
+    private val pairingInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private val observer = Observer<Int> { port ->
         Log.i(tag, "配对服务端口: $port")
@@ -267,27 +269,33 @@ class AdbPairingService : Service() {
 
     @OptIn(DelicateCoroutinesApi::class)
     private fun onInput(code: String, port: Int): Notification {
-        if (port == -1) {
+        if (port <= 0) {
             return createManualInputNotification(-1)
+        }
+        // 并发保护：上一次配对还在进行（最长可能等 30s 超时）时忽略重复提交，
+        // 避免两个 TLS 连接同时打到 adbd 配对端口导致系统配对会话被踢断、弹窗一闪而过。
+        if (!pairingInFlight.compareAndSet(false, true)) {
+            Log.i(tag, "已有配对连接正在进行，忽略重复提交")
+            return workingNotification
         }
 
         GlobalScope.launch(Dispatchers.IO) {
             val host = "127.0.0.1"
-
-            val key = try {
-                AdbKey(PreferenceAdbKeyStore(StellarSettings.getPreferences()), "Stellar")
+            var success = false
+            var client: AdbPairingClient? = null
+            try {
+                val key = AdbKey(PreferenceAdbKeyStore(StellarSettings.getPreferences()), "Stellar")
+                client = AdbPairingClient(host, port, code, key)
+                success = client.runCatching { start() }.onFailure {
+                    Log.w(tag, "配对尝试失败: ${it.message}")
+                }.getOrDefault(false)
             } catch (e: Throwable) {
-                e.printStackTrace()
-                return@launch
+                Log.w(tag, "配对过程异常", e)
+            } finally {
+                runCatching { client?.close() }
+                pairingInFlight.set(false)
             }
-
-            AdbPairingClient(host, port, code, key).runCatching {
-                start()
-            }.onFailure {
-                handleResult(false)
-            }.onSuccess {
-                handleResult(it)
-            }
+            handleResult(success)
         }
 
         return workingNotification
@@ -297,6 +305,7 @@ class AdbPairingService : Service() {
 
     private fun handleResult(success: Boolean) {
         retryHandler.post {
+            if (!isRunning) return@post
             if (success) {
                 // 配对成功后设备已永久保存我们的公钥，后续连接无需再次配对/授权。
                 StellarSettings.setWirelessTrusted(true)
@@ -347,8 +356,17 @@ class AdbPairingService : Service() {
                 }
 
                 retryHandler.postDelayed({
+                    if (!isRunning) return@postDelayed
+                    // 失败后 adbd 临时配对端口通常已换：重启 mDNS 搜索最新配对端口，
+                    // 不再拿旧端口做输入通知让用户反复连死端口。
                     inputNotificationPort = -1
-                    val retryNotification = createManualInputNotification(discoveredPort)
+                    discoveredPort = -1
+                    stopSearch()
+                    adbMdns?.destroy()
+                    adbMdns = null
+                    started = false
+                    startSearch()
+                    val retryNotification = searchingNotification
                     try {
                         if (atLeast34) {
                             startForeground(notificationId, retryNotification,
