@@ -21,10 +21,9 @@ import java.util.concurrent.ConcurrentHashMap
 class UserServiceManager {
     companion object {
         private val LOGGER = Logger("UserServiceManager")
-        private const val LEGACY_SAFE_APK_DIR = "/data/local/tmp/stellar"
+        private const val SAFE_APK_DIR = "/data/local/tmp/stellar"
+        private const val SAFE_APK_PATH = "$SAFE_APK_DIR/manager_safe.apk"
         private const val LEGACY_SAFE_APK_PATH = "/data/local/tmp/stellar_manager_safe.apk"
-        private fun safeApkDir() = File("/data/local/tmp/stellar-${Process.myUid()}")
-        private fun safeApkFile() = File(safeApkDir(), "manager_safe.apk")
         private const val DIRECTORY_MODE = 0x1C0 // 0700
         private const val FILE_MODE = 0x100 // 0400
         private const val PERMISSION_MASK = 0x1FF // 0777
@@ -269,8 +268,7 @@ class UserServiceManager {
             val sourceFile = File(sourcePath)
             checkSafePath(sourceFile, directory = false, expectedMode = null, checkOwner = false)
 
-            cleanupLegacySafeDir()
-            val safeDir = safeApkDir()
+            val safeDir = File(SAFE_APK_DIR)
             if (lstatOrNull(safeDir) == null) {
                 check(safeDir.mkdirs()) { "无法创建安全 APK 目录" }
             } else {
@@ -281,7 +279,7 @@ class UserServiceManager {
 
             deleteOwnedFile(File(LEGACY_SAFE_APK_PATH))
 
-            val destFile = safeApkFile()
+            val destFile = File(SAFE_APK_PATH)
             if (lstatOrNull(destFile) != null) {
                 checkSafePath(destFile, directory = false, expectedMode = null)
             }
@@ -326,29 +324,15 @@ class UserServiceManager {
 
     fun cleanupManagerApkCache() = synchronized(safeApkLock) {
         deleteOwnedFile(File(LEGACY_SAFE_APK_PATH))
-        cleanupLegacySafeDir()
-        val safeDir = safeApkDir()
+        val safeDir = File(SAFE_APK_DIR)
         val stat = lstatOrNull(safeDir)
         if (stat != null && !OsConstants.S_ISLNK(stat.st_mode) &&
             OsConstants.S_ISDIR(stat.st_mode) && stat.st_uid == Process.myUid()) {
-            deleteOwnedFile(safeApkFile())
+            deleteOwnedFile(File(SAFE_APK_PATH))
             safeDir.listFiles()
                 ?.filter { it.name.startsWith(".manager_safe.apk.tmp-") }
                 ?.forEach(::deleteOwnedFile)
             safeDir.delete()
-        }
-    }
-
-    private fun cleanupLegacySafeDir() {
-        val dir = File(LEGACY_SAFE_APK_DIR)
-        val stat = lstatOrNull(dir) ?: return
-        if (!OsConstants.S_ISLNK(stat.st_mode) && OsConstants.S_ISDIR(stat.st_mode) &&
-            stat.st_uid == Process.myUid()) {
-            deleteOwnedFile(File(dir, "manager_safe.apk"))
-            dir.listFiles()
-                ?.filter { it.name.startsWith(".manager_safe.apk.tmp-") }
-                ?.forEach(::deleteOwnedFile)
-            dir.delete()
         }
     }
 

@@ -7,8 +7,8 @@ object DaemonManager {
 
     fun startDaemon(serverPid: Int, startCommand: String): Int {
         try {
-            // 不要全局 killall stellar_daemon：可能存在多个服务实例（Root 与 ADB），
-            // 全局清理会让彼此的守护进程互相杀死，形成反复重启。
+            stopDaemon()
+
             val classpath = System.getProperty("java.class.path")
             if (classpath == null) {
                 LOGGER.e("无法获取 CLASSPATH")
@@ -26,11 +26,10 @@ object DaemonManager {
         }
     }
 
-    fun stopDaemon(pid: Int) {
-        if (pid <= 0) return
+    fun stopDaemon() {
         try {
-            Runtime.getRuntime().exec(arrayOf("sh", "-c", "kill -9 $pid 2>/dev/null || true"))
-            LOGGER.i("已停止守护进程 PID=%d", pid)
+            Runtime.getRuntime().exec(arrayOf("sh", "-c", "killall -9 stellar_daemon 2>/dev/null || true"))
+            LOGGER.i("已停止所有 stellar_daemon 进程")
         } catch (e: Exception) {
             LOGGER.e(e, "停止守护进程失败")
         }

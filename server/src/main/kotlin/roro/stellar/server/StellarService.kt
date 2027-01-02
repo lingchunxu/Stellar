@@ -45,20 +45,6 @@ class StellarService : IStellarService.Stub() {
 
     internal val shizukuServiceIntercept: ShizukuServiceIntercept
 
-    val configManagerForBinderSender: ConfigManager
-        get() = configManager
-
-    fun hasAttachedManagerClient(uid: Int): Boolean =
-        clientManager.findClients(uid).any { it.client?.asBinder()?.isBinderAlive == true }
-
-    fun hasLiveClient(uid: Int): Boolean =
-        clientManager.findClients(uid).any {
-            it.client?.asBinder()?.isBinderAlive == true ||
-                it.shizukuApplication?.asBinder()?.isBinderAlive == true
-        }
-
-    private var singletonSocket: java.net.ServerSocket? = null
-
     @Volatile
     private var daemonPid: Int = -1
     @Volatile
@@ -69,18 +55,6 @@ class StellarService : IStellarService.Stub() {
     init {
         try {
             LOGGER.i("正在启动 Stellar 服务...")
-            // 单实例保护：绑定本地回环端口作为独占锁。进程退出/死亡时内核自动释放，
-            // 不会残留锁文件；跨 root(uid 0) 与 shell(uid 2000) 均有效。
-            // 避免 root 自启脚本与 ADB 各自拉起一个服务，导致系统观察者翻倍运行。
-            try {
-                val socket = java.net.ServerSocket()
-                socket.reuseAddress = false
-                socket.bind(java.net.InetSocketAddress("127.0.0.1", SINGLETON_LOCK_PORT), 1)
-                singletonSocket = socket
-            } catch (e: java.io.IOException) {
-                LOGGER.w("已有 Stellar 服务实例在运行（端口 %d 被占用），退出重复实例", SINGLETON_LOCK_PORT)
-                exitProcess(0)
-            }
 
             LOGGER.i("等待系统服务...")
             ServerBootstrap.waitSystemService("package")
@@ -98,12 +72,10 @@ class StellarService : IStellarService.Stub() {
             managerAppId = ai.uid
             LOGGER.i("管理器应用 UID: $managerAppId")
 
-            Logger.initNative(ai.nativeLibraryDir)
             Logger.initProvider()
 
             LOGGER.i("初始化配置管理器...")
             configManager = ConfigManager()
-            Logger.configure(configManager.getLogRetentionHours(), configManager.getLogReportLevel())
             persistAdbTcpPort(configManager.getAdbTcpPort())
             clientManager = ClientManager(configManager)
             userServiceManager = UserServiceManager()
@@ -143,56 +115,27 @@ class StellarService : IStellarService.Stub() {
 
             LOGGER.i("发送 Binder 到客户端...")
             mainHandler.post {
-                deliverManagerBinder(0)
+                try {
+                    BinderDistributor.sendBinderToManager(this)
+                    BinderSender.sendBinderToAuthorizedRunningClients(configManager)
+                    ManagerGrantHelper.grantWriteSecureSettings(managerAppId)
+                    if (configManager.isAccessibilityAutoStartEnabled()) {
+                        ManagerGrantHelper.grantAccessibilityService()
+                    }
+                    FollowStellarStartupExt.schedule(this, configManager)
+                    if (configManager.isDaemonEnabled()) {
+                        startDaemon()
+                        LOGGER.i("已启动进程守护")
+                    }
+                    notifyClientsServiceStarted()
+                    LOGGER.i("Stellar 服务启动完成")
+                } catch (e: Throwable) {
+                    LOGGER.e(e, "发送 Binder 失败")
+                }
             }
         } catch (e: Throwable) {
             LOGGER.e(e, "Stellar 服务初始化失败")
             exitProcess(1)
-        }
-    }
-
-    /**
-     * 向管理器投递 Binder。系统繁忙（内存回收、system_server 重启）时
-     * ContentProvider 调用可能暂时失败；此时服务本身已经就绪，如果不再重试，
-     * 管理器会一直等不到 Binder 并报「等待服务启动超时」。
-     */
-    private fun deliverManagerBinder(attempt: Int) {
-        val delivered = try {
-            BinderDistributor.sendBinderToManager(this)
-        } catch (e: Throwable) {
-            LOGGER.e(e, "向管理器发送 Binder 异常")
-            false
-        }
-        if (!delivered && attempt < MAX_BINDER_DELIVERY_RETRIES) {
-            if (attempt == 0 || attempt % 5 == 0) {
-                LOGGER.w(
-                    "管理器 Binder 投递失败，${BINDER_DELIVERY_RETRY_DELAY_MS}ms 后重试（已重试 %d/%d 次）",
-                    attempt, MAX_BINDER_DELIVERY_RETRIES
-                )
-            }
-            mainHandler.postDelayed({
-                deliverManagerBinder(attempt + 1)
-            }, BINDER_DELIVERY_RETRY_DELAY_MS)
-            return
-        }
-        if (!delivered) {
-            LOGGER.w("管理器 Binder 投递在重试 %d 次后仍失败", MAX_BINDER_DELIVERY_RETRIES)
-        }
-        try {
-            BinderSender.onServiceReady(configManager)
-            ManagerGrantHelper.grantWriteSecureSettings(managerAppId)
-            if (configManager.isAccessibilityAutoStartEnabled()) {
-                ManagerGrantHelper.grantAccessibilityService()
-            }
-            FollowStellarStartupExt.schedule(this, configManager)
-            if (configManager.isDaemonEnabled()) {
-                startDaemon()
-                LOGGER.i("已启动进程守护")
-            }
-            notifyClientsServiceStarted()
-            LOGGER.i("Stellar 服务启动完成")
-        } catch (e: Throwable) {
-            LOGGER.e(e, "发送 Binder 失败")
         }
     }
 
@@ -407,6 +350,7 @@ class StellarService : IStellarService.Stub() {
             startDaemon()
         } else {
             stopDaemon()
+            daemonPid = -1
         }
 
         LOGGER.i("进程守护已%s", if (enabled) "启用" else "禁用")
@@ -416,6 +360,18 @@ class StellarService : IStellarService.Stub() {
         val caller = CallerContext.fromBinder()
         permissionEnforcer.enforceManager(caller, "setLogConfig")
         configManager.setLogConfig(retentionHours, reportLevel)
+    }
+
+    private fun persistAdbTcpPort(port: Int) {
+        if (port !in 1..65535) return
+        try {
+            val current = android.os.SystemProperties.get("persist.adb.tcp.port", "")
+            if (current == port.toString()) return
+            android.os.SystemProperties.set("persist.adb.tcp.port", port.toString())
+            LOGGER.i("已设置开机 ADB 端口: $port")
+        } catch (e: Throwable) {
+            LOGGER.d("未写入 persist.adb.tcp.port（非 root 无权限，属预期行为）: ${e.message}")
+        }
     }
 
     override fun getSystemService(name: String?): IBinder? {
@@ -430,9 +386,7 @@ class StellarService : IStellarService.Stub() {
     }
 
     private fun stopDaemon() {
-        val pid = daemonPid
-        daemonPid = -1
-        DaemonManager.stopDaemon(pid)
+        DaemonManager.stopDaemon()
     }
 
     override fun exit() {
@@ -440,11 +394,8 @@ class StellarService : IStellarService.Stub() {
         permissionEnforcer.enforceManager(caller, "exit")
         LOGGER.i("exit")
         userServiceManager.cleanupManagerApkCache()
+        daemonPid = -1
         stopDaemon()
-        try {
-            singletonSocket?.close()
-        } catch (_: Throwable) {}
-        singletonSocket = null
         exitProcess(0)
     }
 
@@ -617,7 +568,6 @@ class StellarService : IStellarService.Stub() {
 
     private fun startDaemon() {
         try {
-            stopDaemon()
             val myPid = android.os.Process.myPid()
             val classpath = System.getProperty("java.class.path") ?: return
             val startCmd = "CLASSPATH=$classpath app_process /system/bin --nice-name=stellar_server roro.stellar.server.StellarService &"
@@ -670,25 +620,8 @@ class StellarService : IStellarService.Stub() {
         }
     }
 
-    private fun persistAdbTcpPort(port: Int) {
-        if (port !in 1..65535) return
-        try {
-            val current = android.os.SystemProperties.get("persist.adb.tcp.port", "")
-            if (current == port.toString()) return
-            // 让 adbd 在下次开机时直接监听该端口，无需先连接 Wi-Fi 开启无线调试。
-            // 非 root（shell / app 域）无权限写该属性，失败时不打印大段堆栈。
-            android.os.SystemProperties.set("persist.adb.tcp.port", port.toString())
-            LOGGER.i("已设置开机 ADB 端口: $port")
-        } catch (e: Throwable) {
-            LOGGER.d("未写入 persist.adb.tcp.port（非 root 无权限，属预期行为）: ${e.message}")
-        }
-    }
-
     companion object {
         private val LOGGER = Logger("StellarService")
-        private const val SINGLETON_LOCK_PORT = 48923
-        private const val MAX_BINDER_DELIVERY_RETRIES = 20
-        private const val BINDER_DELIVERY_RETRY_DELAY_MS = 500L
 
         @JvmStatic
         fun main(args: Array<String>) {
