@@ -169,6 +169,31 @@ object UserServiceStarter {
         serviceMode: Int,
         verificationToken: String
     ): Boolean {
+        // 管理器进程刚启动时 Binder 可能短暂未就绪，失败后隔 300ms 重试（最多 5 次）
+        for (attempt in 1..5) {
+            if (sendBinderToServerOnce(serviceBinder, token, packageName, className, uid, serviceMode, verificationToken)) {
+                return true
+            }
+            if (attempt < 5) {
+                try {
+                    Thread.sleep(300L)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+        }
+        return false
+    }
+
+    private fun sendBinderToServerOnce(
+        serviceBinder: IBinder,
+        token: String,
+        packageName: String,
+        className: String,
+        uid: Int,
+        serviceMode: Int,
+        verificationToken: String
+    ): Boolean {
         val providerName = "${ServerConstants.MANAGER_APPLICATION_ID}.stellar"
         Log.i(TAG, "连接到 Provider: $providerName (客户端包名: $packageName)")
 

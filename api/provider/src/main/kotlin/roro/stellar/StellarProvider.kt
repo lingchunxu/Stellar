@@ -96,9 +96,20 @@ open class StellarProvider : ContentProvider() {
     private fun handleSendUserService(extras: Bundle): Bundle? {
         Log.i(TAG, "收到用户服务 Binder")
 
-        val service = Stellar.getService()
+        // 管理器刚被 AMS 拉起时，用户服务 Binder 可能先于服务端 Binder 到达。
+        // 短暂轮询等待 Stellar Binder 挂入（sendBinder 跑在另一条 Binder 线程上，互不阻塞），最多 5 秒。
+        var service = Stellar.getService()
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (service == null && System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(100L)
+            } catch (_: InterruptedException) {
+                break
+            }
+            service = Stellar.getService()
+        }
         if (service == null) {
-            Log.e(TAG, "Stellar 服务未连接，无法附加用户服务")
+            Log.e(TAG, "Stellar 服务未连接，无法附加用户服务（等待 5s 超时）")
             return null
         }
 

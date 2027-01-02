@@ -21,9 +21,11 @@ import roro.stellar.Stellar.requestPermission
 import java.util.Objects
 
 object Stellar {
+    @Volatile
     @get:RestrictTo(RestrictTo.Scope.LIBRARY_GROUP_PREFIX)
     var binder: IBinder? = null
 
+    @Volatile
     private var service: IStellarService? = null
 
     private var serverUid = -1
