@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">stellar（v2版）</string>
+    <string name="app_name" translatable="false">stellarS</string>
     <!-- ADB Restricted -->
     <string name="adb_restricted_hint_title">Ограничение ADB</string>
     <string name="adb_restricted_hint_message">Текущее окружение ADB ограничено системой. Некоторые функции API могут работать некорректно.</string>
